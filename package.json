@@ -1,0 +1,1 @@
+{"name":"m3dsacid","version":"0.1.0","private":true,"type":"module","description":"Local draw-to-sound instrument","scripts":{"start":"python3 -m http.server 8080 --bind 127.0.0.1","test":"node --test tests/music.test.js","test:browser":"python3 tests/browser.py"}}

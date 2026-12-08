@@ -1,0 +1,75 @@
+{
+  "drawing": "two pointer strokes; central rest preserved",
+  "transport": {
+    "audioContext": "running",
+    "step": 2,
+    "restart": "passed"
+  },
+  "offlineAudio": {
+    "acid": {
+      "rms": 0.003829948480038843,
+      "peak": 0.07222165912389755,
+      "finite": true
+    },
+    "piano": {
+      "rms": 0.010923822023526169,
+      "peak": 0.0626291036605835,
+      "finite": true
+    },
+    "kick": {
+      "rms": 0.02016867783785545,
+      "peak": 0.1348426342010498,
+      "finite": true
+    },
+    "snare": {
+      "rms": 0.0028618625716287567,
+      "peak": 0.05229957029223442,
+      "finite": true
+    },
+    "hat": {
+      "rms": 0.001310658883872936,
+      "peak": 0.04008087143301964,
+      "finite": true
+    },
+    "clap": {
+      "rms": 0.0029763417576527808,
+      "peak": 0.0463704951107502,
+      "finite": true
+    },
+    "silence": {
+      "rms": 0,
+      "peak": 0,
+      "finite": true
+    }
+  },
+  "widths": {
+    "1440": {
+      "scroll": 1440,
+      "width": 1440,
+      "canvas": 1281
+    },
+    "1024": {
+      "scroll": 1024,
+      "width": 1024,
+      "canvas": 865
+    },
+    "768": {
+      "scroll": 768,
+      "width": 768,
+      "canvas": 641
+    },
+    "390": {
+      "scroll": 390,
+      "width": 390,
+      "canvas": 299
+    },
+    "320": {
+      "scroll": 320,
+      "width": 320,
+      "canvas": 229
+    }
+  },
+  "keyboard": "canvas arrows + Enter, undo, drum Space passed",
+  "controls": "tempo/root/scale/grid/voice/accent/glide/drum mute passed",
+  "errors": []
+}

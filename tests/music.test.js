@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compile,pitchAt,SCALES,defaultDrums,demoStrokes} from '../music.js';
+const settings={grid:32,root:9,scale:'minor',voice:'acid'};
+test('independent strokes preserve rests',()=>{const n=compile([[{x:.01,y:.8},{x:.09,y:.5}],[{x:.8,y:.4},{x:.9,y:.2}]],settings);assert(n[0]);assert(n[26]);assert(n.slice(4,24).every(v=>v===null));});
+test('pitch increases with height and stays in selected scale',()=>{for(const scale of Object.keys(SCALES)){let last=100;for(let y=0;y<=1;y+=.01){const midi=pitchAt(y,9,scale);assert(midi<=last);assert(SCALES[scale].includes((midi-33)%12));last=midi;}}});
+test('piano register is two octaves above acid',()=>assert.equal(pitchAt(.5,9,'minor','piano')-pitchAt(.5,9,'minor','acid'),24));
+test('coarser quantization creates longer, correctly spaced notes',()=>{const n=compile([[{x:0,y:.5},{x:1,y:.5}]],{...settings,grid:8});assert.equal(n.filter(Boolean).length,8);n.forEach((v,i)=>{if(v){assert.equal(i%4,0);assert.equal(v.length,4);}});});
+test('empty score is silent and taps have one note',()=>{assert(compile([],settings).every(n=>n===null));assert.equal(compile([[{x:.4,y:.5}]],settings).filter(Boolean).length,1);});
+test('new strokes replace older notes at overlap',()=>{const n=compile([[{x:0,y:.8},{x:1,y:.8}],[{x:.4,y:.1},{x:.6,y:.1}]],settings);assert.equal(n[15].stroke,1);assert.equal(n[2].stroke,0);});
+test('drum patterns are independent 16-step arrays',()=>{const a=defaultDrums(),b=defaultDrums();assert.equal(Object.keys(a).length,4);for(const p of Object.values(a))assert.equal(p.length,16);a.kick[0]=false;assert(b.kick[0]);});
+test('demo is reproducible and contains rests',()=>{const n=compile(demoStrokes(),settings);assert(n.some(Boolean));assert(n.some(v=>!v));assert.deepEqual(demoStrokes(),demoStrokes());});
