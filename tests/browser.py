@@ -1,12 +1,12 @@
 """Self-contained local-only browser acceptance test; server is always torn down."""
-import functools, http.server, json, pathlib, threading
+import functools, http.server, json, math, os, pathlib, threading
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None: pass
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
-artifacts=ROOT/'artifacts'; artifacts.mkdir(exist_ok=True)
+artifacts=pathlib.Path(os.environ.get('M3DSACID_ARTIFACTS', ROOT/'artifacts'/'current')); artifacts.mkdir(parents=True,exist_ok=True)
 results={};errors=[]
 try:
   with sync_playwright() as p:
@@ -15,6 +15,23 @@ try:
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='networkidle')
     assert page.locator('#note-count').inner_text() != '0 NOTES'
+    page.screenshot(path=str(artifacts/'m3dsacid-desktop.png'),full_page=True)
+    audit=page.evaluate(r"""() => {
+      const ids=[...document.querySelectorAll('[id]')].map(el=>el.id);
+      const badDescriptions=[...document.querySelectorAll('[aria-describedby],[aria-labelledby]')]
+        .flatMap(el=>['aria-describedby','aria-labelledby'].flatMap(key=>(el.getAttribute(key)||'').split(/\s+/)
+        .filter(id=>id&&!document.getElementById(id))));
+      const unlabeled=[...document.querySelectorAll('input,select')].filter(el=>!el.labels?.length&&!el.hasAttribute('aria-label'));
+      return {title:document.title,language:document.documentElement.lang,description:!!document.querySelector('meta[name=description]'),
+        canonical:!!document.querySelector('link[rel=canonical]'),noindex:document.querySelector('meta[name=robots]').content.includes('noindex'),
+        duplicateIds:ids.length-new Set(ids).size,brokenReferences:badDescriptions,unlabeledControls:unlabeled.length,
+        h1:document.querySelectorAll('h1').length,main:document.querySelectorAll('main').length};
+    }""")
+    assert audit['description'] and audit['canonical'] and audit['noindex'] and audit['language']=='en'
+    assert audit['h1']==audit['main']==1 and audit['duplicateIds']==audit['unlabeledControls']==0 and not audit['brokenReferences'],audit
+    results['document']=audit
+    page.keyboard.press('Tab');assert page.locator('.skip').evaluate('el=>el===document.activeElement')
+    page.keyboard.press('Enter');assert page.locator('#instrument').evaluate('el=>el===document.activeElement')
     page.locator('#clear').click();assert page.locator('#note-count').inner_text()=='0 NOTES'
     box=page.locator('#score').bounding_box()
     assert box is not None
@@ -44,14 +61,55 @@ try:
       assert metrics['finite'];assert metrics['peak']<1
       if voice!='silence':assert metrics['rms']>0.00001,(voice,metrics)
       else:assert metrics['rms']==0
-    page.locator('#demo').click();page.locator('#root').select_option('9');page.locator('#scale').select_option('minor');page.locator('#grid').select_option('32')
-    page.screenshot(path=str(artifacts/'desktop.png'),full_page=True)
+    page.locator('#clear').click()
+    page.locator('#score').scroll_into_view_if_needed()
+    box=page.locator('#score').bounding_box()
+    x,y=box['x']+box['width']*.52,box['y']+box['height']*.5
+    r=min(box['width'],box['height'])*.22
+    # Nearly closed is not enough if the stroke does not turn all the way around.
+    for phase in [math.pi, math.tau]:
+      page.mouse.move(x+r,y);page.mouse.down()
+      for i in range(1,61):
+        a=phase*i/60
+        page.mouse.move(x+r*math.cos(a),y+r*math.sin(a))
+      page.mouse.up()
+      page.wait_for_function(f'm3dsacid.getState().circles.length=={int(phase==math.tau)}')
+    assert 'arpeggio' in page.locator('#gesture-status').inner_text().lower()
+    assert page.evaluate('m3dsacid.getState().circleSteps.some(step=>step.length)')
+    page.locator('#undo').click();assert page.evaluate('m3dsacid.getState().circles.length')==0
+    page.locator('#add-circle').click();assert page.evaluate('m3dsacid.getState().circles.length')==1
+    results['circle']='open stroke rejected; closed mouse O and starter O accepted; undo removes its arpeggio'
+
+    touch=browser.new_page(viewport={'width':1280,'height':900},has_touch=True)
+    touch.on('pageerror',lambda e:errors.append(str(e)))
+    touch.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='networkidle')
+    touch.locator('#clear').click()
+    touch.locator('#sound').click()
+    touch.wait_for_function('m3dsacid.getState().audioState==="running"')
+    touch.locator('#score').scroll_into_view_if_needed()
+    box=touch.locator('#score').bounding_box()
+    cdp=touch.context.new_cdp_session(touch)
+    points=[dict(x=box['x']+.22*box['width'],y=box['y']+(.10+i*.085)*box['height'],id=i,force=.4+i*.055) for i in range(10)]
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':points})
+    touch.wait_for_function('m3dsacid.getState().activePointers===10 && m3dsacid.getState().activeLiveVoices===10')
+    assert touch.evaluate('m3dsacid.getState().strokes')==10
+    for offset in [.02,.04,.075,.125]:
+      cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{**p,'x':p['x']+offset*box['width']} for p in points]})
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    touch.wait_for_function('m3dsacid.getState().activePointers===0 && m3dsacid.getState().activeLiveVoices===0')
+    assert touch.evaluate('m3dsacid.getState().strokes')==10
+    assert touch.evaluate('Math.max(...m3dsacid.getState().layers.map(notes=>notes.length))')==10
+    results['tenTouch']='real Chrome touch events: ten concurrent contacts, ten compiled layers, ten held voices and full release'
+    touch.close()
+
+    page.reload(wait_until='networkidle');page.locator('#root').select_option('9');page.locator('#scale').select_option('minor');page.locator('#grid').select_option('32')
+    page.screenshot(path=str(artifacts/'m3dsacid-sequencer.png'),full_page=True)
     results['widths']={}
     for width in [1440,1024,768,390,320]:
       page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(100)
       dims=page.evaluate('({scroll:document.documentElement.scrollWidth,width:innerWidth,canvas:document.querySelector("canvas").getBoundingClientRect().width})')
       assert dims['scroll']<=width,(width,dims);assert dims['canvas']>180;results['widths'][str(width)]=dims
-      if width==390:page.screenshot(path=str(artifacts/'mobile.png'),full_page=True)
+      if width==390:page.screenshot(path=str(artifacts/'m3dsacid-mobile.png'),full_page=True)
     page.emulate_media(reduced_motion='reduce');assert page.locator('#play').is_visible()
     results['keyboard']='canvas arrows + Enter, undo, drum Space passed';results['controls']='tempo/root/scale/grid/voice/accent/glide/drum mute passed';results['errors']=errors;assert not errors
     browser.close()

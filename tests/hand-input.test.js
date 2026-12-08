@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HandInput} from '../hand-input.js';
+import {FINGERTIPS, HandInput, TwoHandInput} from '../hand-input.js';
 import {compile} from '../music.js';
 test('coordinates mirror, calibrate working margin, clamp and smooth within a stroke',()=>{
  const input=new HandInput();
@@ -36,4 +36,71 @@ test('camera gesture requires open hand then deliberate pinch; release and loss 
  input.next(hand(.7,.4,.01));assert.equal(input.next(hand(.7,.4,.01)).phase,'start');
  assert.equal(input.next(null).phase,'end');
  assert.equal(input.next(hand(.7,.4,.01)).down,false);
+});
+
+const palm=(x, pinch=false)=>{
+ const points=hand(x,.35,pinch ? .012 : .11);
+ points[0]={x,y:.8};
+ points[9]={x,y:.58};
+ points[12]={x:x+.02,y:.32};
+ points[16]={x:x+.05,y:.36};
+ points[20]={x:x+.08,y:.42};
+ return points;
+};
+const frame=(...hands)=>({
+ landmarks:hands.map(([,points])=>points),
+ handedness:hands.map(([side])=>[{categoryName:side}]),
+});
+
+test('all mode keeps ten stable lanes when tracking order and labels change',()=>{
+ const input=new TwoHandInput();
+ const all={mode:'all',mirror:false,margin:0,inking:false};
+ const home=frame(['Left',palm(.24)],['Right',palm(.66)]);
+ const hover=input.next(home,all).gestures;
+ assert.equal(hover.length,10);
+ assert(hover.every(event=>event.phase==='hover'&&!event.down));
+ const inks={...all,inking:true};
+ const start=input.next(home,inks).gestures;
+ assert.equal(new Set(start.map(event=>event.id)).size,10);
+ assert.deepEqual(start.map(event=>event.colorIndex),Array.from({length:10},(_,i)=>i));
+ assert(start.every(event=>event.phase==='start'&&event.down));
+
+ for(const result of [
+  frame(['Right',palm(.61)],['Left',palm(.28)]),
+  frame(['Left',palm(.6)],['Right',palm(.29)]),
+ ]){
+  const move=input.next(result,inks).gestures;
+  assert(move.every(event=>event.phase==='move'));
+  assert(move.find(event=>event.id==='camera-left-index').point.x<.35);
+  assert(move.find(event=>event.id==='camera-right-index').point.x>.57);
+ }
+
+ const partial=input.next(frame(['Right',palm(.6)]),inks).gestures;
+ const missing=partial.filter(event=>event.phase==='end');
+ assert.equal(missing.length,5);
+ assert(missing.every(event=>event.id.startsWith('camera-left-')&&event.cancelled&&!event.point));
+ assert.equal(partial.filter(event=>event.phase==='move').length,5);
+ const lifted=input.lift();
+ assert.equal(lifted.length,5);
+ assert(lifted.every(event=>event.phase==='end'&&!event.cancelled&&!event.down));
+ assert.equal(input.lift().length,0);
+});
+
+test('pinch gestures can overlap and loss cancels only the missing hand',()=>{
+ const input=new TwoHandInput();
+ const options={mode:'pinch'};
+ const open=frame(['Left',palm(.26)],['Right',palm(.65)]);
+ const both=frame(['Left',palm(.26,true)],['Right',palm(.65,true)]);
+ input.next(open,options);
+ input.next(both,options);
+ assert.deepEqual(input.next(both,options).gestures.map(event=>event.phase),['start','start']);
+ const after=input.next(frame(['Right',palm(.65,true)]),options).gestures;
+ assert(after.some(event=>event.id==='camera-left-index'&&event.phase==='end'&&event.cancelled));
+ assert(after.some(event=>event.id==='camera-right-index'&&event.phase==='move'));
+ const released=input.next(open,options).gestures;
+ assert(released.some(event=>event.id==='camera-right-index'&&event.phase==='end'&&!event.cancelled));
+ const cleared=input.reset();
+ assert(cleared.every(event=>event.phase==='hover'&&event.point===null));
+ assert.equal(cleared.length,2);
+ assert.equal(FINGERTIPS.length,5);
 });

@@ -1,7 +1,8 @@
 """SIMULATION ONLY: synthetic video, mocked getUserMedia and hand tracker. No physical camera."""
-import functools, http.server, json, pathlib, threading
+import functools, http.server, json, math, os, pathlib, threading
 from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+artifacts=pathlib.Path(os.environ.get('M3DSACID_ARTIFACTS', ROOT/'artifacts'/'current')); artifacts.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None: pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT)))
@@ -10,10 +11,11 @@ MOCK='''export async function createHandTracker(){
  if(window.modelFail)throw Error('Simulated model download failure');
  if(window.modelWait)await new Promise(r=>window.finishModel=r);
  window.modelsCreated=(window.modelsCreated||0)+1;
- return {detectForVideo(){if(window.detectFail)throw Error('Simulated inference failure');return {landmarks:window.simHand?[window.simHand]:[]};},close(){window.modelsClosed=(window.modelsClosed||0)+1;}};
+ return {detectForVideo(){if(window.detectFail)throw Error('Simulated inference failure');return window.handFrame || {landmarks:window.simHand?[window.simHand]:[]};},close(){window.modelsClosed=(window.modelsClosed||0)+1;}};
 }'''
 MEDIA='''window.mediaCalls=0;window.tracksStopped=0;
-navigator.mediaDevices.getUserMedia=async()=>{
+navigator.mediaDevices.getUserMedia=async request=>{
+ if(request.audio!==false)throw Error('Only video expected');
  window.mediaCalls++;
  if(window.deny)throw new DOMException('Simulated denial','NotAllowedError');
  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;
@@ -23,7 +25,18 @@ navigator.mediaDevices.getUserMedia=async()=>{
  if(window.mediaWait)await new Promise(r=>window.finishMedia=r);
  return stream;
 };
-window.hand=(x=.3,y=.4,gap=.12)=>{const h=Array.from({length:21},()=>({x:.5,y:.5}));h[0]={x:.5,y:.8};h[9]={x:.5,y:.5};h[8]={x,y};h[4]={x:x+gap,y};window.simHand=h;};'''
+window.hand=(x=.3,y=.4,gap=.12)=>{const h=Array.from({length:21},()=>({x:.5,y:.5}));h[0]={x:.5,y:.8};h[9]={x:.5,y:.5};h[8]={x,y};h[4]={x:x+gap,y};window.simHand=h;};
+window.setHands=hands=>{
+ window.handFrame={
+   landmarks:hands.map(({x,y,pinch})=>{
+     const points=Array.from({length:21},()=>({x,y}));
+     points[0]={x,y:y+.33};points[9]={x,y:y+.14};points[4]={x:x+(pinch?.015:.13),y};
+     points[12]={x:x+.036,y:y-.04};points[16]={x:x+.08,y:y+.03};points[20]={x:x+.11,y:y+.08};
+     return points;
+   }),
+   handedness:hands.map(({side})=>[{categoryName:side}]),
+ };
+};'''
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='chrome',headless=True)
@@ -44,21 +57,54 @@ try:
   page.evaluate('hand()');page.wait_for_timeout(180)
   page.evaluate('hand(.85,.4,.01)');page.wait_for_timeout(180)
   assert page.evaluate('m3dsacid.getState().strokes')==2
-  assert page.evaluate('m3dsacid.getState().notes.slice(8,25).every(n=>n===null)')
+  assert page.evaluate('m3dsacid.getState().notes.slice(9,23).every(n=>n===null)')
   page.evaluate('hand()');page.wait_for_timeout(100)
   # Test-only unmirrored badge: screenshots must not be mistaken for hardware evidence.
   page.locator('.camera-live').evaluate("el=>el.textContent='SIMULATION / NO PHYSICAL CAMERA'")
-  page.screenshot(path=str(ROOT/'artifacts'/'webcam-simulation.png'),full_page=True)
-  page.locator('.camera-panel').screenshot(path=str(ROOT/'artifacts'/'camera-panel-simulation.png'))
+  page.screenshot(path=str(artifacts/'webcam-simulation.png'),full_page=True)
+  page.locator('.camera-panel').screenshot(path=str(artifacts/'camera-panel-simulation.png'))
   for width in [390,320]:
    page.set_viewport_size({'width':width,'height':950});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-  page.screenshot(path=str(ROOT/'artifacts'/'webcam-mobile-simulation.png'),full_page=True)
-  page.locator('.camera-panel').screenshot(path=str(ROOT/'artifacts'/'camera-panel-mobile-simulation.png'))
+  page.screenshot(path=str(artifacts/'webcam-mobile-simulation.png'),full_page=True)
+  page.locator('.camera-panel').screenshot(path=str(artifacts/'camera-panel-mobile-simulation.png'))
   page.locator('#camera-stop').click();assert page.evaluate('tracksStopped')==1;assert page.evaluate('modelsClosed')==1
   assert page.evaluate('document.querySelector("#camera-video").srcObject===null')
   # Manual input still works after camera stop.
   page.locator('#score').focus();page.keyboard.press('Enter');assert page.evaluate('m3dsacid.getState().strokes')==3
-  page.evaluate('window.deny=true');page.locator('#camera-start').click();page.wait_for_function('document.querySelector("#camera-status").textContent.includes("permission denied")')
+  # Camera geometry uses a simulated stream and generated MediaPipe-format landmarks.
+  page.set_viewport_size({'width':1440,'height':1100})
+  page.locator('#clear').click()
+  page.locator('#camera-start').click()
+  page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Camera on")')
+  page.evaluate('setHands([{side:"Left",x:.60,y:.4,pinch:false}])')
+  page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Pinch thumb")')
+  for i in range(38):
+   theta=min(34,max(0,i-2))*math.tau/34
+   page.evaluate('tip=>setHands([tip])',{'side':'Left','x':.48+.12*math.cos(theta),'y':.45+.13*math.sin(theta),'pinch':True})
+   page.wait_for_timeout(74)
+  page.evaluate('setHands([{side:"Left",x:.60,y:.45,pinch:false}])')
+  page.wait_for_function('m3dsacid.getState().circles.length===1')
+  assert sum(map(len,page.evaluate('m3dsacid.getState().circleSteps')))==1
+  page.locator('#camera-mode').select_option('all')
+  page.locator('#clear').click()
+  page.evaluate('setHands([{side:"Left",x:.21,y:.36},{side:"Right",x:.61,y:.44}])')
+  page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Start inking")')
+  assert page.evaluate('m3dsacid.getState().strokes')==0
+  page.locator('#sound').click()
+  page.locator('#camera-ink').focus();page.keyboard.press('Alt+i')
+  page.wait_for_function('m3dsacid.getState().activeCameraFingers===10 && m3dsacid.getState().activeLiveVoices===10')
+  for i in range(6):
+   page.evaluate('i=>setHands([{side:"Right",x:.61+i*.013,y:.44},{side:"Left",x:.21+i*.013,y:.36}])',i)
+   page.wait_for_timeout(72)
+  assert page.evaluate('m3dsacid.getState().strokes')==10
+  page.evaluate('setHands([{side:"Right",x:.66,y:.35}])')
+  page.wait_for_function('m3dsacid.getState().activeCameraFingers===5 && m3dsacid.getState().activeLiveVoices===5')
+  page.keyboard.press('Alt+i')
+  page.wait_for_function('m3dsacid.getState().activeCameraFingers===0 && m3dsacid.getState().activeLiveVoices===0')
+  page.locator('#camera-stop').click()
+  assert page.evaluate('modelsCreated===modelsClosed && simStream.getTracks().every(t=>t.readyState==="ended")')
+  page.locator('#camera-mode').select_option('pinch')
+  page.evaluate('window.handFrame=null;window.deny=true');page.locator('#camera-start').click();page.wait_for_function('document.querySelector("#camera-status").textContent.includes("permission denied")')
   assert not page.locator('#camera-start').is_disabled()
   page.evaluate('window.deny=false;window.modelFail=true');page.locator('#camera-start').click();page.wait_for_function('document.querySelector("#camera-status").textContent.includes("failure")')
   # Any stream acquired while a model fails is released; implementation loads model first.
@@ -87,8 +133,8 @@ try:
   assert page.locator('#camera-start').is_enabled();assert page.evaluate('modelsCreated===modelsClosed')
   assert page.evaluate('simStream.getTracks().every(t=>t.readyState==="ended")')
   assert not errors,errors
-  results={'type':'SIMULATION — not a physical camera test','noAutoStart':True,'pinchStrokesAndRests':True,'stopReleasesResources':True,'permissionDenial':True,'modelFailure':True,'cancelDuringLoad':True,'cancelDuringPermission':True,'hiddenTabStop':True,'pagehideStop':True,'trackEnded':True,'inferenceFailure':True,'manualFallback':True,'responsive':[390,320],'errors':errors}
-  (ROOT/'artifacts'/'webcam-results.json').write_text(json.dumps(results,indent=2)+'\n');print(json.dumps(results,indent=2))
+  results={'type':'SIMULATION — not a physical camera test','noAutoStart':True,'pinchStrokesAndRests':True,'pinchCircleArpeggio':True,'tenFingertipsWithReorderAndPartialLoss':True,'tenLiveVoices':True,'altIInkToggle':True,'stopReleasesResources':True,'permissionDenial':True,'modelFailure':True,'cancelDuringLoad':True,'cancelDuringPermission':True,'hiddenTabStop':True,'pagehideStop':True,'trackEnded':True,'inferenceFailure':True,'manualFallback':True,'responsive':[390,320],'errors':errors}
+  (artifacts/'webcam-results.json').write_text(json.dumps(results,indent=2)+'\n');print(json.dumps(results,indent=2))
   browser.close()
 finally:
  server.shutdown();server.server_close()

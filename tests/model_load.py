@@ -1,7 +1,8 @@
 """Real pinned MediaPipe runtime/model network + blank-canvas inference; NO camera permission or hardware."""
-import functools, http.server, json, pathlib, threading
+import functools, http.server, json, os, pathlib, threading
 from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+artifacts=pathlib.Path(os.environ.get('M3DSACID_ARTIFACTS', ROOT/'artifacts'/'current')); artifacts.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None: pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT)))
@@ -26,7 +27,7 @@ try:
   assert result['blankFrameHands']==0
   result['downloads']=downloads
   assert all(r['status']==200 for r in downloads),downloads
-  (ROOT/'artifacts'/'model-load-results.json').write_text(json.dumps(result,indent=2)+'\n')
+  (artifacts/'model-load-results.json').write_text(json.dumps(result,indent=2)+'\n')
   print(json.dumps(result,indent=2));browser.close()
 finally:
  server.shutdown();server.server_close()

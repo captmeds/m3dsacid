@@ -1,88 +1,247 @@
-import {HandInput} from './hand-input.js';
-const $=id=>document.getElementById(id);
+import {INK_COLORS} from './drawing.js';
+import {FINGERTIPS, TwoHandInput} from './hand-input.js';
 
-export function setupWebcam({onGesture,canDraw}){
-  const input=new HandInput(),video=$('camera-video'),overlay=$('camera-overlay'),ctx=overlay.getContext('2d');
-  let generation=0,stream=null,tracker=null,raf=0,lastTime=-1,lastFrame=0,busy=false,running=false;
-  const status=text=>{if($('camera-status').textContent!==text)$('camera-status').textContent=text;};
-  function reset(){input.reset();onGesture({phase:'end',down:false,point:null});}
-  function stop(message='Camera off. Mouse, touch and keyboard still work.'){
-    generation++;busy=false;running=false;cancelAnimationFrame(raf);reset();
-    if(stream){for(const track of stream.getTracks())track.stop();stream=null;}
-    video.pause();video.srcObject=null;
-    if(tracker){tracker.close();tracker=null;}
-    ctx.clearRect(0,0,overlay.width,overlay.height);
-    $('camera-preview').hidden=true;$('camera-start').disabled=false;$('camera-stop').disabled=true;
+const $ = id => document.getElementById(id);
+const OFF_MESSAGE = 'Camera off. Mouse, touch, and keyboard still work.';
+
+export function setupWebcam({onGesture, canDraw}) {
+  const input = new TwoHandInput();
+  const video = $('camera-video'), overlay = $('camera-overlay'), ctx = overlay.getContext('2d');
+  const startButton = $('camera-start'), stopButton = $('camera-stop'), inkButton = $('camera-ink');
+  const mode = $('camera-mode'), preview = $('camera-preview'), statusText = $('camera-status');
+  let generation = 0, stream = null, tracker = null, raf = 0, lastTime = -1, lastFrame = 0;
+  let busy = false, running = false, inking = false, waitingForFrames = false;
+
+  function status(text) {
+    if (statusText.textContent !== text) statusText.textContent = text;
+  }
+
+  function updateInkButton() {
+    const all = mode.value === 'all';
+    inkButton.hidden = !all;
+    inkButton.disabled = !running || !all;
+    inkButton.setAttribute('aria-pressed', String(inking));
+    inkButton.textContent = inking ? 'Stop inking' : 'Start inking';
+  }
+
+  function reset() {
+    inking = false;
+    input.reset().forEach(onGesture);
+    updateInkButton();
+  }
+
+  function toggleInk() {
+    if (!running || mode.value !== 'all' || !canDraw()) return;
+    inking = !inking;
+    if (!inking) input.lift().forEach(onGesture);
+    updateInkButton();
+  }
+
+  function stop(message = OFF_MESSAGE) {
+    generation++;
+    busy = false;
+    running = false;
+    cancelAnimationFrame(raf);
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+    video.pause();
+    video.srcObject = null;
+    const activeTracker = tracker;
+    tracker = null;
+    try {
+      activeTracker?.close();
+    } catch (error) {
+      console.warn('The hand tracker could not close cleanly.', error);
+    }
+    reset();
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    preview.hidden = true;
+    startButton.disabled = false;
+    stopButton.disabled = true;
     status(message);
   }
-  // Race timeouts do not cancel browser permission dialogs or CDN downloads. The
-  // token checks below dispose late results and never attach a cancelled stream.
-  async function wait(promise,milliseconds=30000){
+
+  // Browser permission dialogs and pending model loads can return after a stop.
+  // The generation token disposes their results without attaching them.
+  async function wait(promise, milliseconds = 30000) {
     let timer;
-    try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Startup timed out. Check camera permission and your connection, then retry.')),milliseconds);})]);}
-    finally{clearTimeout(timer);}
-  }
-  async function start(){
-    if(busy||running)return;
-    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){status('Camera unavailable. Use HTTPS or localhost; mouse and touch still work.');return;}
-    const token=++generation;busy=true;$('camera-start').disabled=true;$('camera-stop').disabled=false;
-    status('Loading hand model / WASM from jsDelivr and Google (no frames uploaded)…');
-    try{
-      const loading=import('./hand-tracker.js').then(m=>m.createHandTracker()).then(result=>{
-        if(token!==generation){result.close();return null;}return result;
-      });
-      const model=await wait(loading);
-      if(token!==generation)return;
-      tracker=model;status('Allow camera permission in your browser. No microphone requested.');
-      const acquiring=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}}).then(result=>{
-        if(token!==generation){result.getTracks().forEach(t=>t.stop());return null;}return result;
-      });
-      const acquired=await wait(acquiring);
-      if(token!==generation)return;
-      stream=acquired;
-      for(const track of stream.getVideoTracks()){
-        track.addEventListener('ended',()=>{if(token===generation)stop('Camera disconnected. Restart camera or continue drawing manually.');},{once:true});
-        track.addEventListener('mute',()=>{if(token===generation)stop('Camera interrupted. Restart camera when available.');},{once:true});
-      }
-      video.srcObject=stream;await wait(video.play(),15000);
-      if(token!==generation)return;
-      overlay.width=video.videoWidth||640;overlay.height=video.videoHeight||480;
-      $('camera-preview').style.aspectRatio=`${overlay.width} / ${overlay.height}`;
-      $('camera-preview').hidden=false;busy=false;running=true;lastTime=-1;lastFrame=0;reset();
-      status('Camera on · show one open hand, then pinch thumb + index to draw.');
-      raf=requestAnimationFrame(frame);
-    }catch(error){
-      if(token!==generation)return;
-      const text=error.name==='NotAllowedError'?'Camera permission denied. Allow camera in browser settings or draw manually.':error.name==='NotFoundError'?'No camera found. Mouse and touch still work.':error.name==='NotReadableError'?'Camera busy or unavailable. Close other camera apps and retry.':`Camera failure: ${error.message}. Mouse and touch still work.`;
-      stop(text);
+    try {
+      return await Promise.race([promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Startup timed out. Check camera permission and your connection, then retry.')), milliseconds);
+      })]);
+    } finally {
+      clearTimeout(timer);
     }
   }
-  function drawOverlay(hand,result){
-    const w=overlay.width,h=overlay.height,mirror=$('camera-mirror').checked,margin=Number($('camera-margin').value);
-    video.style.transform=mirror?'scaleX(-1)':'none';ctx.clearRect(0,0,w,h);
-    ctx.strokeStyle='#c5fa6388';ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.strokeRect(margin*w,margin*h,(1-2*margin)*w,(1-2*margin)*h);ctx.setLineDash([]);
-    if(!hand)return;
-    const p=i=>({x:(mirror?1-hand[i].x:hand[i].x)*w,y:hand[i].y*h});
-    const a=p(4),b=p(8);ctx.strokeStyle=result.down?'#c5fa63':'#ffad73';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-    for(const i of [4,8]){const q=p(i);ctx.beginPath();ctx.arc(q.x,q.y,i===8?10:6,0,Math.PI*2);ctx.fillStyle=result.down?'#c5fa63':'#ffad73';ctx.fill();}
-  }
-  function frame(now){
-    if(!running)return;
-    try{
-      if(video.readyState>=2&&video.currentTime!==lastTime&&now-lastFrame>=50){
-        lastTime=video.currentTime;lastFrame=now;
-        const hand=tracker.detectForVideo(video,now).landmarks?.[0]||null;
-        if(!canDraw())reset();
-        const result=input.next(canDraw()?hand:null,{mirror:$('camera-mirror').checked,margin:Number($('camera-margin').value),threshold:Number($('camera-pinch').value),aspect:overlay.width/overlay.height});
-        onGesture(result);drawOverlay(hand,result);
-        status(!hand?'Camera on · no hand found. Show one hand in good light.':!canDraw()?'Camera on · manual drawing has priority.':result.down?'Camera on · DRAWING — release pinch to leave a rest.':result.armed?'Camera on · pen up / move freely; pinch to draw.':'Camera on · open thumb + index first to arm drawing.');
+
+  async function start() {
+    if (busy || running) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      status('Camera unavailable. Use HTTPS or localhost, or continue drawing manually.');
+      return;
+    }
+    const token = ++generation;
+    busy = true;
+    startButton.disabled = true;
+    stopButton.disabled = false;
+    status('Loading the hand model from jsDelivr and Google. Camera frames stay in this browser.');
+    try {
+      const loading = import('./hand-tracker.js').then(module => module.createHandTracker()).then(result => {
+        if (token === generation) return result;
+        result.close();
+        return null;
+      });
+      const model = await wait(loading);
+      if (token !== generation) return;
+      tracker = model;
+      status('Allow camera permission in your browser. The microphone stays off.');
+      const acquiring = navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}, frameRate: {ideal: 24, max: 30}},
+      }).then(result => {
+        if (token === generation) return result;
+        result.getTracks().forEach(track => track.stop());
+        return null;
+      });
+      const acquired = await wait(acquiring);
+      if (token !== generation) return;
+      stream = acquired;
+      for (const track of stream.getVideoTracks()) {
+        track.addEventListener('ended', () => {
+          if (token === generation) stop('Camera disconnected. Restart the camera or continue drawing manually.');
+        }, {once: true});
+        track.addEventListener('mute', () => {
+          if (token === generation) stop('Camera interrupted. Restart the camera when available.');
+        }, {once: true});
       }
-      raf=requestAnimationFrame(frame);
-    }catch(error){stop(`Camera failure: ${error.message}. Mouse and touch still work.`);}
+      video.srcObject = stream;
+      await wait(video.play(), 15000);
+      if (token !== generation) return;
+      overlay.width = video.videoWidth || 640;
+      overlay.height = video.videoHeight || 480;
+      preview.style.aspectRatio = `${overlay.width} / ${overlay.height}`;
+      preview.hidden = false;
+      busy = false;
+      running = true;
+      lastTime = -1;
+      lastFrame = performance.now();
+      waitingForFrames = false;
+      reset();
+      status('Camera on · Hold your hands in the preview.');
+      raf = requestAnimationFrame(frame);
+    } catch (error) {
+      if (token !== generation) return;
+      const messages = {
+        NotAllowedError: 'Camera permission denied. Allow camera access in browser settings or draw manually.',
+        NotFoundError: 'No camera found. Mouse, touch, and keyboard still work.',
+        NotReadableError: 'Camera busy or unavailable. Close other camera apps and retry.',
+      };
+      stop(messages[error.name] ?? `Camera failure: ${error.message}. Mouse, touch, and keyboard still work.`);
+    }
   }
-  $('camera-start').onclick=start;$('camera-stop').onclick=()=>stop();
-  for(const id of ['camera-mirror','camera-margin','camera-pinch'])$(id).addEventListener('change',reset);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(running||busy))stop('Camera off while tab is hidden. Press Start camera to resume.');});
-  window.addEventListener('pagehide',()=>stop());
-  return {reset,stop};
+
+  function drawOverlay(hands, {mirror, margin, mode: cameraMode}) {
+    const width = overlay.width, height = overlay.height;
+    const scale = Math.max(.55, width / 640);
+    video.style.transform = mirror ? 'scaleX(-1)' : 'none';
+    ctx.clearRect(0, 0, width, height);
+    ctx.strokeStyle = 'rgba(230, 245, 255, .55)';
+    ctx.lineWidth = 1.5 * scale;
+    ctx.setLineDash([7 * scale, 6 * scale]);
+    ctx.strokeRect(margin * width, margin * height, (1 - 2 * margin) * width, (1 - 2 * margin) * height);
+    ctx.setLineDash([]);
+    for (const {landmarks, offset, active} of hands) {
+      const locate = index => {
+        const tip = landmarks[index];
+        return Number.isFinite(tip?.x) && Number.isFinite(tip?.y)
+          ? {x: (mirror ? 1 - tip.x : tip.x) * width, y: tip.y * height}
+          : null;
+      };
+      const thumb = locate(4), index = locate(8);
+      if (cameraMode === 'pinch' && thumb && index) {
+        ctx.strokeStyle = active[1] ? INK_COLORS[offset + 1] : 'rgba(230, 245, 255, .5)';
+        ctx.lineWidth = 1.5 * scale;
+        ctx.beginPath();
+        ctx.moveTo(thumb.x, thumb.y);
+        ctx.lineTo(index.x, index.y);
+        ctx.stroke();
+      }
+      FINGERTIPS.forEach(([, landmark], finger) => {
+        const tip = locate(landmark);
+        if (!tip) return;
+        ctx.strokeStyle = INK_COLORS[offset + finger];
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.lineWidth = (active[finger] ? 2.5 : 1.5) * scale;
+        ctx.globalAlpha = active[finger] ? 1 : .68;
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, (active[finger] ? 9 : 5.5) * scale, 0, Math.PI * 2);
+        if (active[finger]) ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+    }
+  }
+
+  function frame(now) {
+    if (!running) return;
+    try {
+      if (video.readyState >= 2 && video.currentTime !== lastTime && now - lastFrame >= 50) {
+        lastTime = video.currentTime;
+        lastFrame = now;
+        waitingForFrames = false;
+        const allowed = canDraw();
+        const options = {
+          mirror: $('camera-mirror').checked,
+          margin: Number($('camera-margin').value),
+          threshold: Number($('camera-pinch').value),
+          aspect: overlay.width / overlay.height,
+          mode: mode.value,
+          inking,
+        };
+        const result = tracker.detectForVideo(video, now);
+        if (!allowed) reset();
+        const {gestures, hands} = input.next(result, allowed ? options : {...options, inking: false});
+        if (allowed) gestures.forEach(onGesture);
+        else input.reset();
+        drawOverlay(hands, options);
+        if (!allowed) status('Camera on · Manual drawing has priority.');
+        else if (!hands.length) status('Camera on · No hands detected. Hold your hands in the frame.');
+        else if (mode.value === 'all') {
+          status(inking ? 'Camera on · Inking. Lift with Alt+I or Stop inking.' : 'Camera on · Press Alt+I or Start inking to draw with all visible fingertips.');
+        } else if (hands.some(hand => hand.active[1])) status('Camera on · Drawing. Open the pinch to lift.');
+        else if (hands.some(hand => hand.armed)) status('Camera on · Pinch thumb and index together to draw.');
+        else status('Camera on · Open thumb and index to arm the pinch.');
+      } else if (!waitingForFrames && now - lastFrame > 700) {
+        waitingForFrames = true;
+        reset();
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        status('Camera on · Waiting for video. Restart the camera if the preview stays frozen.');
+      }
+      raf = requestAnimationFrame(frame);
+    } catch (error) {
+      stop(`Camera failure: ${error.message}. Mouse, touch, and keyboard still work.`);
+    }
+  }
+
+  startButton.addEventListener('click', start);
+  stopButton.addEventListener('click', () => stop());
+  inkButton.addEventListener('click', toggleInk);
+  inkButton.setAttribute('aria-keyshortcuts', 'Alt+I');
+  for (const id of ['camera-mode', 'camera-mirror', 'camera-margin', 'camera-pinch']) $(id).addEventListener('change', reset);
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.repeat || event.code !== 'KeyI' || !event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.target.closest?.('input, select, textarea, [contenteditable]')) return;
+    if (running && mode.value === 'all') {
+      event.preventDefault();
+      toggleInk();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (running || busy)) stop('Camera off while the tab is hidden. Press Start camera to resume.');
+  });
+  window.addEventListener('pagehide', () => { if (running || busy) stop(); });
+  updateInkButton();
+  return {reset, stop};
 }
