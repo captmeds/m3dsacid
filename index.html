@@ -111,11 +111,18 @@
               <canvas id="camera-overlay" aria-hidden="true"></canvas>
               <span class="camera-live"><i aria-hidden="true"></i> LOCAL PREVIEW</span>
             </div>
-            <label class="camera-mode">DRAWING MODE
-              <select id="camera-mode" aria-describedby="camera-mode-help"><option value="pinch">Pinch · precision</option><option value="all">All fingers · up to 10</option></select>
+            <label class="camera-mode">CAMERA MODE
+              <select id="camera-mode" aria-describedby="camera-mode-help"><option value="pinch">Pinch · precision</option><option value="all">All fingers · up to 10</option><option value="performance">Performance · drums and synth</option></select>
             </label>
-            <p class="camera-mode-help" id="camera-mode-help">Pinch thumb + index on either hand to draw. For all ten fingertips, switch modes and choose Start inking (Alt+I; Option+I on Mac).</p>
-            <button id="camera-ink" type="button" aria-pressed="false" hidden>Start inking</button>
+            <p class="camera-mode-help" id="camera-mode-help">Pinch thumb and index on either hand to draw. Release the pinch to lift.</p>
+            <button id="camera-ink" type="button" aria-describedby="camera-mode-help" aria-pressed="false" hidden>Start inking</button>
+            <div id="camera-performance" class="camera-performance" hidden>
+              <p class="performance-tip">Tuck and spread your thumb to play it. Move an extended melody finger up or down to change pitch.</p>
+              <div class="performance-map" aria-label="Finger sounds">
+                <div><h3>Left hand</h3><ul id="performance-left" role="list"></ul></div>
+                <div><h3>Right hand</h3><ul id="performance-right" role="list"></ul></div>
+              </div>
+            </div>
             <details class="camera-settings">
               <summary>Tracking settings</summary>
               <div class="camera-controls">

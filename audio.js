@@ -225,6 +225,28 @@ function heldVoice(ctx, out, voice, initialMidi) {
   };
 }
 
+const performanceDrums = new Set(['kick', 'snare', 'hat', 'clap']);
+const melodyOffsets = new Map([
+  ['low', [-12]], ['lead', [0]], ['high', [12]], ['octave', [0, 12]],
+]);
+
+function performanceTones(role, y, settings) {
+  const {root, scale} = settings;
+  if (role === 'bass') {
+    return {voice: 'acid', midi: [pitchAt(.5 + .5 * clamp(y, 0, 1), root, scale, 'acid')]};
+  }
+  const voice = settings.voice === 'piano' ? 'piano' : 'acid';
+  const register = voice === 'acid' ? 12 : 0;
+  if (role === 'chord') {
+    const triad = circlePitches({y}, {root, scale, voice}).slice(0, 3);
+    return {voice, midi: triad.map(note => note + register)};
+  }
+  const offsets = melodyOffsets.get(role);
+  if (!offsets) return null;
+  const lead = pitchAt(y, root, scale, voice) + register;
+  return {voice, midi: offsets.map(offset => lead + offset)};
+}
+
 export class Transport {
   constructor(read, onStep) {
     this.read = read;
@@ -235,6 +257,7 @@ export class Transport {
     this.playVersion = 0;
     this.liveEnabled = true;
     this.liveVoices = new Map();
+    this.performanceContacts = new Map();
     this.previous = new Map();
     this.step = 0;
     this.events = [];
@@ -266,7 +289,10 @@ export class Transport {
   setLiveEnabled(enabled) {
     this.liveEnabled = enabled;
     this.liveBus?.gain.setTargetAtTime(Number(enabled), this.ctx.currentTime, .012);
-    if (!enabled) this.releaseTouches();
+    if (!enabled) {
+      this.releaseTouches();
+      this.releasePerformance();
+    }
   }
 
   beginTouch(id, point) {
@@ -307,6 +333,99 @@ export class Transport {
     for (const voice of this.liveVoices.values()) voice.release();
     this.liveVoices.clear();
     this.balanceTouches();
+  }
+
+  performanceState() {
+    const contacts = [...this.performanceContacts].map(([id, contact]) => ({
+      id, role: contact.role, midi: [...contact.midi],
+    }));
+    return {
+      contacts,
+      activeFingers: contacts.length,
+      activeVoices: contacts.reduce((sum, contact) => sum + contact.midi.length, 0),
+    };
+  }
+
+  performanceOutput() {
+    if (!this.performanceBus) {
+      const master = this.ctx.createGain();
+      const pitched = this.ctx.createGain();
+      const percussion = this.ctx.createGain();
+      percussion.gain.value = .72;
+      pitched.connect(master);
+      percussion.connect(master);
+      master.connect(this.liveBus);
+      this.performanceBus = {master, pitched, percussion};
+    }
+    return this.performanceBus;
+  }
+
+  balancePerformance() {
+    if (!this.performanceBus) return;
+    const count = [...this.performanceContacts.values()].reduce((sum, contact) => sum + contact.voices.length, 0);
+    this.performanceBus.pitched.gain.setTargetAtTime(layerLevel(count), this.ctx.currentTime, .02);
+  }
+
+  beginPerformance(id, role, point) {
+    if (!this.liveEnabled || this.ctx?.state !== 'running' || !this.liveBus) return false;
+    if (this.performanceContacts.has(id) || this.performanceContacts.size >= FINGER_COUNT) return false;
+    if (performanceDrums.has(role)) {
+      drum(this.ctx, this.performanceOutput().percussion, role, this.ctx.currentTime);
+      this.performanceContacts.set(id, {role, midi: [], voices: []});
+      return true;
+    }
+    if (!Number.isFinite(point?.y)) return false;
+    const settings = this.read();
+    const tones = performanceTones(role, point.y, settings);
+    if (!tones) return false;
+    const {voice, midi} = tones;
+    const out = this.performanceOutput();
+    const voices = midi.map(note => heldVoice(this.ctx, out.pitched, voice, note));
+    const pressure = clamp(point.pressure ?? .5, .05, 1);
+    voices.forEach((source, index) => source.update(midi[index], pressure, settings));
+    this.performanceContacts.set(id, {role, voice, midi, voices});
+    this.balancePerformance();
+    return true;
+  }
+
+  movePerformance(id, role, point) {
+    const contact = this.performanceContacts.get(id);
+    if (!contact || contact.role !== role || !contact.voices.length || !Number.isFinite(point?.y)) return;
+    const settings = this.read();
+    const {voice, midi} = performanceTones(role, point.y, settings);
+    if (voice !== contact.voice) {
+      this.endPerformance(id);
+      this.beginPerformance(id, role, point);
+      return;
+    }
+    const pressure = clamp(point.pressure ?? .5, .05, 1);
+    contact.voices.forEach((source, index) => source.update(midi[index], pressure, settings));
+    contact.midi = midi;
+  }
+
+  endPerformance(id) {
+    const contact = this.performanceContacts.get(id);
+    if (!contact) return;
+    contact.voices.forEach(voice => voice.release());
+    this.performanceContacts.delete(id);
+    this.balancePerformance();
+  }
+
+  releasePerformance() {
+    for (const contact of this.performanceContacts.values()) contact.voices.forEach(voice => voice.release());
+    this.performanceContacts.clear();
+    if (this.performanceBus) {
+      // Fade all performance sound, including percussion tails. A fresh
+      // gesture gets a new channel, even if it arrives before this fade ends.
+      const {master, pitched, percussion} = this.performanceBus;
+      this.performanceBus = null;
+      master.gain.setTargetAtTime(0, this.ctx.currentTime, .01);
+      setTimeout(() => {
+        pitched.disconnect();
+        percussion.disconnect();
+        master.disconnect();
+      }, 100);
+    }
   }
 
   playCircle(circle) {

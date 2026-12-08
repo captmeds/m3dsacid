@@ -142,6 +142,19 @@ button.try-gesture:hover:not(:disabled) { background: #302538; color: #f1deff; b
 .camera-mode select { width: 100%; }
 .camera-mode-help { margin-top: 6px; }
 #camera-ink { width: 100%; margin-top: 8px; }
+.camera-performance { margin-top: 9px; }
+.performance-tip { margin-bottom: 8px; font-size: 11px; line-height: 1.4; color: var(--subtext); }
+.performance-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.performance-map > div { min-width: 0; padding: 7px 8px; border: 1px solid var(--border-soft); border-radius: 8px; }
+.performance-map h3 { margin: 0 0 5px; font: 700 9px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--quiet); }
+.performance-map ul { margin: 0; padding: 0; list-style: none; }
+.performance-role { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; align-items: center; gap: 4px; min-height: 20px; font-size: 11px; line-height: 1.15; }
+.performance-finger { color: var(--subtext); }
+.performance-sound { font-weight: 700; }
+.performance-dot { width: 7px; height: 7px; border: 1px solid var(--finger-color); border-radius: 50%; opacity: .48; }
+.performance-role[data-state="ready"] .performance-dot { opacity: .95; }
+.performance-role[data-state="playing"] .performance-dot { opacity: 1; background: var(--finger-color); box-shadow: 0 0 6px var(--finger-color); }
+.performance-role[data-state="playing"] .performance-sound { color: var(--finger-color); }
 .camera-settings { border-top: 1px solid var(--border-soft); margin-top: 9px; }
 .camera-settings summary { padding: 7px 0 2px; cursor: pointer; color: var(--subtext); font-size: 12px; min-height: 27px; }
 .camera-controls { display: grid; gap: 7px; margin-block: 8px 3px; }

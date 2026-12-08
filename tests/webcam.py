@@ -36,6 +36,25 @@ window.setHands=hands=>{
    }),
    handedness:hands.map(({side})=>[{categoryName:side}]),
  };
+};
+window.setPerformanceHands=hands=>{
+ window.handFrame={
+   landmarks:hands.map(({x,extended=[],dy=0})=>{
+     const points=Array.from({length:21},()=>({x,y:.7+dy}));
+     const put=(index,px,py)=>{points[index]={x:px,y:py+dy,z:0};};
+     put(0,x,.79);
+     [8,12,16,20].forEach((tip,i)=>{
+       const px=x+[-.045,0,.045,.085][i];
+       const levels=extended.includes(i+1)?[.60,.55,.50,.45]:[.60,.55,.56,.605];
+       levels.forEach((py,j)=>put(tip-3+j,px,py));
+     });
+     put(1,x-.025,.74);put(2,x-.067,.71);put(3,x-.110,.68);
+     if(extended.includes(0))put(4,x-.155,.65);
+     else put(4,x-.060,.645);
+     return points;
+   }),
+   handedness:hands.map(({side})=>[{categoryName:side}]),
+ };
 };'''
 try:
  with sync_playwright() as p:
@@ -103,6 +122,40 @@ try:
   page.wait_for_function('m3dsacid.getState().activeCameraFingers===0 && m3dsacid.getState().activeLiveVoices===0')
   page.locator('#camera-stop').click()
   assert page.evaluate('modelsCreated===modelsClosed && simStream.getTracks().every(t=>t.readyState==="ended")')
+
+  # A fresh load ensures audio starts via the actual Performance control.
+  page.reload(wait_until='networkidle')
+  page.locator('#camera-mode').select_option('performance')
+  assert page.evaluate('mediaCalls')==0
+  page.locator('#camera-start').click()
+  page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Camera on")')
+  assert page.evaluate('m3dsacid.getState().audioState')=='not-started'
+  original=page.evaluate('({layers:m3dsacid.getState().layers,drums:m3dsacid.getState().settings.drums})')
+  page.evaluate('setPerformanceHands([{side:"Left",x:.28,extended:[0,1,2,3,4]},{side:"Right",x:.72,extended:[0,1,2,3,4]}])')
+  page.get_by_role('button',name='Start performing').click()
+  assert page.evaluate('m3dsacid.getState().audioState')=='running'
+  page.wait_for_timeout(250)
+  assert page.evaluate('m3dsacid.getState().performanceRoles')==[]
+  page.evaluate('setPerformanceHands([{side:"Left",x:.28},{side:"Right",x:.72}])')
+  page.wait_for_timeout(250)
+  page.evaluate('setPerformanceHands([{side:"Left",x:.28,extended:[1]},{side:"Right",x:.72,extended:[3]}])')
+  page.wait_for_function('m3dsacid.getState().performanceAudio.activeFingers===2')
+  playing=page.evaluate('m3dsacid.getState().performanceAudio')
+  assert [(c['role'],len(c['midi'])) for c in playing['contacts']]==[('kick',0),('chord',3)]
+  page.evaluate('setPerformanceHands([{side:"Right",x:.72,extended:[3],dy:-.10},{side:"Left",x:.28}])')
+  page.wait_for_function('old=>{const p=m3dsacid.getState().performanceAudio;return p.activeFingers===1 && p.contacts[0].midi[0]>old}',arg=playing['contacts'][1]['midi'][0])
+  assert page.evaluate('m3dsacid.getState().performanceRoles')==['chord']
+  page.evaluate('setPerformanceHands([{side:"Right",x:.72,extended:[3],dy:-.10},{side:"Left",x:.28,extended:[1]}])')
+  page.wait_for_function('m3dsacid.getState().performanceAudio.activeFingers===2')
+  page.evaluate('setPerformanceHands([{side:"Left",x:.28,extended:[1]}])')
+  page.wait_for_function('m3dsacid.getState().performanceAudio.activeFingers===1 && m3dsacid.getState().performanceAudio.activeVoices===0')
+  page.get_by_role('button',name='Stop performing').click()
+  page.wait_for_function('m3dsacid.getState().performanceAudio.activeFingers===0 && m3dsacid.getState().performanceRoles.length===0')
+  assert page.evaluate('({layers:m3dsacid.getState().layers,drums:m3dsacid.getState().settings.drums})')==original
+  for width in (390,320):
+   page.set_viewport_size({'width':width,'height':950})
+   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  page.locator('#camera-stop').click()
   page.locator('#camera-mode').select_option('pinch')
   page.evaluate('window.handFrame=null;window.deny=true');page.locator('#camera-start').click();page.wait_for_function('document.querySelector("#camera-status").textContent.includes("permission denied")')
   assert not page.locator('#camera-start').is_disabled()
@@ -133,7 +186,7 @@ try:
   assert page.locator('#camera-start').is_enabled();assert page.evaluate('modelsCreated===modelsClosed')
   assert page.evaluate('simStream.getTracks().every(t=>t.readyState==="ended")')
   assert not errors,errors
-  results={'type':'SIMULATION — not a physical camera test','noAutoStart':True,'pinchStrokesAndRests':True,'pinchCircleArpeggio':True,'tenFingertipsWithReorderAndPartialLoss':True,'tenLiveVoices':True,'altIInkToggle':True,'stopReleasesResources':True,'permissionDenial':True,'modelFailure':True,'cancelDuringLoad':True,'cancelDuringPermission':True,'hiddenTabStop':True,'pagehideStop':True,'trackEnded':True,'inferenceFailure':True,'manualFallback':True,'responsive':[390,320],'errors':errors}
+  results={'type':'SIMULATION — not a physical camera test','noAutoStart':True,'pinchStrokesAndRests':True,'pinchCircleArpeggio':True,'tenFingertipsWithReorderAndPartialLoss':True,'tenLiveVoices':True,'altIInkToggle':True,'performanceLostHandRelease':True,'performancePitchAndDrumRetrigger':True,'performanceScorePreserved':True,'stopReleasesResources':True,'permissionDenial':True,'modelFailure':True,'cancelDuringLoad':True,'cancelDuringPermission':True,'hiddenTabStop':True,'pagehideStop':True,'trackEnded':True,'inferenceFailure':True,'manualFallback':True,'responsive':[390,320],'errors':errors}
   (artifacts/'webcam-results.json').write_text(json.dumps(results,indent=2)+'\n');print(json.dumps(results,indent=2))
   browser.close()
 finally:

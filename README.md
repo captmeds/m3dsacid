@@ -30,6 +30,17 @@ The two voices are a resonant, 303-inspired acid bass and a harmonically synthes
 
 Direct drawing takes priority over camera drawing. Camera tracking uses CPU inference at up to 20 frames per second; lower-powered devices and occluded fingertips can affect tracking. If a hand disappears or the stream stalls, affected notes release rather than sustaining. Switching tabs stops both the camera and transport. Camera start is always explicit.
 
+### Play with both hands
+
+In **Air drawing**, select **Performance**, start the camera, then choose **Start performing**. Face your palms toward the camera. Curl one finger and straighten it to play. Curl it again to release it or prepare the next drum hit. Tuck and spread your thumb to play its sound. Move a held finger up or down to change pitched notes. Colors in the preview match the finger guide.
+
+| Hand | Thumb | Index | Middle | Ring | Pinky |
+| --- | --- | --- | --- | --- | --- |
+| Left | Bass | Kick | Snare | Hi-hat | Clap |
+| Right | Low melody | Lead | High melody | Triad | Octave |
+
+Use **Play loop** for backing while you perform. Your live playing leaves the score and drum pattern intact. **Stop performing** releases the instrument. **Alt+I** (Option+I on Mac) can also start and stop it while the camera is on.
+
 ### Keyboard
 
 Tab through controls. On the score, arrow keys move the cursor, Enter places a note, and Backspace undoes. Space toggles playback when not operating a control. Enter or Space toggles a focused drum step. Alt+I toggles all-finger inking when the camera is active in All fingers mode and focus is outside an editable control.
@@ -51,7 +62,7 @@ npm run test:model
 
 - **Unit tests** cover circle recognition and rejection, musical layers, note pressure, musical direction of arpeggios, and two-hand tracking state.
 - **Browser tests** cover mouse strokes, rests, closed O detection, ten simultaneous touch contacts via Chrome's input API, live audio, transport, instrument settings, keyboard navigation, responsive layout (320–1440 px), and offline sound rendering.
-- **Webcam tests** use generated landmarks and a synthetic video stream, not physical camera hardware. They cover pinched Os, ten lanes, hand loss, lane continuity, permission handling, and resource cleanup.
+- **Webcam tests** use generated landmarks and a synthetic video stream. They cover pinched Os, ten lanes, performance pitch and drum triggering, hand loss, lane continuity, permission handling, and resource cleanup.
 - **Model smoke test** loads the real runtime/model and runs inference on a blank frame without requesting a camera.
 
 Browser test screenshots and JSON go to `artifacts/current/` by default, or to `M3DSACID_ARTIFACTS`. Hardware accuracy, physical touchscreens, cross-browser behavior and subjective listening are not established by these tests.

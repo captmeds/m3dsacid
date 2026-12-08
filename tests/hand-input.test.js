@@ -104,3 +104,97 @@ test('pinch gestures can overlap and loss cancels only the missing hand',()=>{
  assert.equal(cleared.length,2);
  assert.equal(FINGERTIPS.length,5);
 });
+
+function performanceHand(x, extended = []) {
+ const points = Array.from({length:21}, () => ({x, y:.79, z:0}));
+ const [tx, ty] = extended.includes('thumb') ? [x-.155, .65] : [x-.06, .645];
+ const thumb = [[x-.025,.74], [x-.067,.71], [x-.11,.68], [tx,ty]];
+ thumb.forEach(([px,y], i) => { points[i+1] = {x:px, y, z:0}; });
+ const offsets = [-.045, 0, .045, .085];
+ FINGERTIPS.slice(1).forEach(([name, tip], i) => {
+  const ys = extended.includes(name) ? [.6,.55,.5,.45] : [.6,.55,.56,.605];
+  ys.forEach((y,j) => { points[tip-3+j] = {x:x+offsets[i], y, z:0}; });
+ });
+ return points;
+}
+
+const fingers = FINGERTIPS.map(([name]) => name);
+const performing = {mode:'performance', inking:true};
+const performanceFrame = (left, right) => frame(['Left', performanceHand(.29,left)], ['Right', performanceHand(.71,right)]);
+const starts = result => result.gestures.filter(event => event.phase === 'start');
+
+test('performance starts silent and requires deliberate per-finger extension', () => {
+ const input = new TwoHandInput();
+ const open = performanceFrame(fingers, fingers);
+ input.next(open, performing);
+ assert.equal(starts(input.next(open, performing)).length, 0);
+
+ const closed = performanceFrame([], []);
+ input.next(closed, performing);
+ const armed = input.next(closed, performing);
+ assert(armed.hands.every(hand => hand.ready.every(Boolean)));
+
+ const select = performanceFrame(['index'], ['middle']);
+ assert.equal(starts(input.next(select, performing)).length, 0);
+ input.next(closed, performing);
+ assert.equal(starts(input.next(select, performing)).length, 0);
+ const played = input.next(select, performing);
+ assert.deepEqual(starts(played).map(event => event.id), ['camera-left-index','camera-right-middle']);
+ assert(played.gestures.every(event => event.mode === 'performance'));
+ assert.equal(starts(input.next(select, performing)).length, 0);
+
+ input.next(closed, performing);
+ const released = input.next(closed, performing).gestures.filter(event => event.phase === 'end');
+ assert.equal(released.length, 2);
+ assert(released.every(event => !event.cancelled));
+ input.next(select, performing);
+ assert.equal(starts(input.next(select, performing)).length, 2);
+});
+
+test('performance preserves ten role slots through order, mirror changes, and tracking loss', () => {
+ const input = new TwoHandInput();
+ const closed = performanceFrame([], []);
+ const open = performanceFrame(fingers, fingers);
+ input.next(closed, performing);
+ input.next(closed, performing);
+ input.next(open, performing);
+ const played = starts(input.next(open, performing));
+ assert.deepEqual(played.map(event => event.colorIndex), Array.from({length:10}, (_,i) => i));
+ assert.equal(new Set(played.map(event => event.id)).size, 10);
+
+ const swapped = frame(['Right', performanceHand(.72,fingers)], ['Left', performanceHand(.28,fingers)]);
+ const flipped = input.next(swapped, {...performing, mirror:false}).gestures;
+ assert.deepEqual(flipped.map(event => event.id), played.map(event => event.id));
+ assert(flipped.every(event => event.down && event.phase === 'move'));
+
+ const partial = input.next(frame(['Right', performanceHand(.72,fingers)]), performing).gestures;
+ const ended = partial.filter(event => event.phase === 'end');
+ assert.equal(ended.length, 5);
+ assert(ended.every(event => event.id.startsWith('camera-left-') && event.mode === 'performance' && event.cancelled));
+ assert.equal(starts(input.next(open, performing)).length, 0);
+ assert.equal(starts(input.next(open, performing)).length, 0);
+
+ const lifted = input.lift();
+ assert.equal(lifted.length, 5);
+ assert(lifted.every(event => event.mode === 'performance' && !event.cancelled));
+ assert.equal(starts(input.next(open, performing)).length, 0);
+ assert.equal(starts(input.next(open, performing)).length, 0);
+});
+
+test('invalid finger geometry cancels only its active performance lane', () => {
+ const input = new TwoHandInput();
+ const closed = performanceFrame([], []);
+ const open = performanceFrame(fingers, fingers);
+ input.next(closed, performing);
+ input.next(closed, performing);
+ input.next(open, performing);
+ input.next(open, performing);
+ const missingJoint = performanceHand(.29, fingers);
+ missingJoint[6] = null;
+ const result = input.next(frame(['Left', missingJoint], ['Right', performanceHand(.71, fingers)]), performing);
+ const ended = result.gestures.filter(event => event.phase === 'end');
+ assert.equal(ended.length, 1);
+ assert.equal(ended[0].id, 'camera-left-index');
+ assert(ended[0].cancelled);
+ assert.equal(result.gestures.filter(event => event.down).length, 9);
+});

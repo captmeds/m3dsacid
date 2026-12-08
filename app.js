@@ -1,6 +1,7 @@
 import {compileCircles, compileLayers, defaultDrums, demoStrokes, clamp, FINGER_COUNT, SCALES} from './music.js';
 import {Transport} from './audio.js';
 import {INK_COLORS, recognizeCircle} from './drawing.js';
+import {PERFORMANCE_ROLES} from './performance.js';
 import {setupWebcam} from './webcam.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +19,7 @@ const settings = () => ({
 
 const canvas = $('score'), ctx = canvas.getContext('2d');
 const active = new Map(), cameraCursors = new Map();
+const performanceFingers = new Map();
 let width = 0, height = 0, colors;
 let notes = [], layers = [], circleSteps = [], scoreDirty = true, paintDirty = true;
 let liveSound = false;
@@ -181,7 +183,9 @@ function gestureStatus(message) {
 
 function showInputCount() {
   const el = $('input-count');
-  if (el) el.textContent = `${active.size} / ${FINGER_COUNT} ACTIVE`;
+  if (!el) return;
+  const count = `${active.size + performanceFingers.size} / ${FINGER_COUNT} ACTIVE`;
+  if (el.textContent !== count) el.textContent = count;
 }
 
 function startStroke(id, point, source, colorIndex) {
@@ -241,7 +245,32 @@ function endStroke(id, point, cancelled = false) {
 }
 
 const anyManualInput = () => [...active.values()].some(stroke => stroke.source !== 'camera');
-function onGesture({id, phase, point, down, cancelled, colorIndex}) {
+function onPerformanceGesture({id, phase, point, down, colorIndex}) {
+  if (!down || !point || anyManualInput()) {
+    if (performanceFingers.delete(id)) {
+      transport.endPerformance(id);
+      showInputCount();
+    }
+    return;
+  }
+
+  if (phase === 'start') {
+    const role = PERFORMANCE_ROLES[colorIndex]?.id;
+    if (!role || performanceFingers.has(id)) return;
+    performanceFingers.set(id, role);
+    if (liveSound) transport.beginPerformance(id, role, point);
+    showInputCount();
+  } else if (phase === 'move' && liveSound) {
+    const role = performanceFingers.get(id);
+    if (role) transport.movePerformance(id, role, point);
+  }
+}
+
+function onGesture({id, phase, point, down, cancelled, colorIndex, mode}) {
+  if (mode === 'performance') {
+    onPerformanceGesture({id, phase, point, down, colorIndex});
+    return;
+  }
   if (point && !anyManualInput()) {
     cameraCursors.set(id, {point, down, colorIndex});
   } else {
@@ -253,12 +282,27 @@ function onGesture({id, phase, point, down, cancelled, colorIndex}) {
   paintDirty = true;
 }
 
-const webcam = setupWebcam({onGesture, canDraw: () => !anyManualInput()});
+const webcam = setupWebcam({
+  onGesture,
+  canDraw: () => !anyManualInput(),
+  async onPerformanceStart(isCurrent = () => !document.hidden) {
+    await transport.unlock();
+    if (isCurrent()) setLiveSound(true);
+  },
+  onPerformanceStop() {
+    performanceFingers.clear();
+    transport.releasePerformance();
+    showInputCount();
+  },
+});
 function resetInput() {
   webcam.reset();
   for (const id of active.keys()) endStroke(id, null, true);
   cameraCursors.clear();
   transport.releaseTouches();
+  performanceFingers.clear();
+  transport.releasePerformance();
+  showInputCount();
   paintDirty = true;
 }
 
@@ -404,17 +448,22 @@ for (const [kind, pattern] of Object.entries(state.drums)) {
 }
 
 const sound = $('sound');
+function setLiveSound(enabled) {
+  liveSound = enabled;
+  transport.setLiveEnabled(enabled);
+  sound.setAttribute('aria-pressed', String(enabled));
+  sound.textContent = enabled ? 'Mute live sound' : 'Enable live sound';
+  if (enabled) {
+    for (const [id, stroke] of active) transport.beginTouch(id, stroke.at(-1));
+  }
+}
+
 if (sound) sound.onclick = async () => {
   sound.disabled = true;
   try {
-    if (!liveSound) await transport.unlock();
-    liveSound = !liveSound;
-    transport.setLiveEnabled(liveSound);
-    sound.setAttribute('aria-pressed', String(liveSound));
-    sound.textContent = liveSound ? 'Mute live sound' : 'Enable live sound';
-    if (liveSound) {
-      for (const [id, stroke] of active) transport.beginTouch(id, stroke.at(-1));
-    }
+    const enabled = !liveSound;
+    if (enabled) await transport.unlock();
+    setLiveSound(enabled);
   } catch (error) {
     $('status').textContent = error.message;
   } finally {
@@ -493,6 +542,8 @@ window.m3dsacid = {getState: () => {
     circleSteps: circleSteps.map(cell => cell.map(circle => ({...circle}))),
     activePointers: [...active.values()].filter(stroke => stroke.source !== 'camera').length,
     activeCameraFingers: [...active.values()].filter(stroke => stroke.source === 'camera').length,
+    performanceRoles: [...performanceFingers.values()],
+    performanceAudio: transport.performanceState(),
     liveSound, activeLiveVoices: transport.liveVoices.size,
     playing: transport.playing, audioState: transport.ctx?.state || 'not-started', step: state.step,
   };

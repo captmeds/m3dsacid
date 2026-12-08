@@ -4,6 +4,11 @@ export const FINGERTIPS = [['thumb', 4], ['index', 8], ['middle', 12], ['ring', 
 
 const validPoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 const distance = (a, b, aspect = 1) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+const distance3D = (a, b, aspect) => Math.hypot(
+  (a.x - b.x) * aspect,
+  a.y - b.y,
+  ((a.z ?? 0) - (b.z ?? 0)) * aspect,
+);
 
 function mapPoint(tip, {mirror = true, margin = .1}) {
   const span = 1 - 2 * margin;
@@ -67,6 +72,54 @@ export class HandInput {
   }
 }
 
+function fingerPose(hand, index, aspect) {
+  const root = hand[index - 3], middle = hand[index - 2], inner = hand[index - 1], tip = hand[index];
+  if (![root, middle, inner, tip].every(validPoint)) return null;
+  const length = distance3D(root, middle, aspect) + distance3D(middle, inner, aspect) + distance3D(inner, tip, aspect);
+  if (!Number.isFinite(length) || length < .015) return null;
+
+  const straightness = distance3D(root, tip, aspect) / length;
+  if (index === 4) {
+    // The thumb can stay straight while tucked across the palm. Check the
+    // separation from the index knuckle as well as the thumb's bend.
+    const indexKnuckle = hand[5];
+    const palm = distance3D(hand[0], hand[9], aspect);
+    if (!validPoint(indexKnuckle) || !Number.isFinite(palm) || palm < .02) return null;
+    const spread = distance3D(tip, indexKnuckle, aspect) / palm;
+    return {curled: spread <= .55 || straightness <= .72, extended: spread >= .6 && straightness >= .83};
+  }
+
+  const wrist = hand[0];
+  const reach = (distance3D(wrist, tip, aspect) - distance3D(wrist, root, aspect)) / length;
+  return {curled: straightness <= .8 || reach <= .44, extended: straightness >= .91 && reach >= .62};
+}
+
+class FingerGate {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.curledFrames = 0;
+    this.extendedFrames = 0;
+    this.ready = false;
+    this.down = false;
+  }
+
+  next(pose) {
+    if (!pose) {
+      this.reset();
+      return;
+    }
+    this.curledFrames = pose.curled ? Math.min(2, this.curledFrames + 1) : 0;
+    this.extendedFrames = pose.extended ? Math.min(2, this.extendedFrames + 1) : 0;
+    if (this.curledFrames === 2) {
+      this.ready = true;
+      this.down = false;
+    } else if (this.extendedFrames === 2 && this.ready) {
+      this.down = true;
+    }
+  }
+}
+
 function detections(result) {
   const handedness = result?.handedness ?? result?.handednesses;
   return (result?.landmarks ?? []).slice(0, 2).flatMap((landmarks, index) => {
@@ -107,11 +160,13 @@ const terminate = (event, cancelled) => ({
 });
 
 export class TwoHandInput {
+  mode = 'pinch';
   slots = ['left', 'right'].map((side, index) => ({
     side,
     offset: index * FINGERTIPS.length,
     palm: null,
     pinch: new HandInput(),
+    gates: FINGERTIPS.map(() => new FingerGate()),
     fingers: new Map(),
   }));
 
@@ -120,23 +175,29 @@ export class TwoHandInput {
       const events = [...slot.fingers.values()].map(event => terminate(event, true));
       slot.fingers.clear();
       slot.pinch.reset();
+      slot.gates.forEach(gate => gate.reset());
       slot.palm = null;
       return events;
     });
   }
 
   lift() {
-    return this.slots.flatMap(slot => [...slot.fingers.entries()].flatMap(([finger, event]) => {
-      if (!event.down) return [];
-      const end = terminate(event, false);
-      slot.fingers.set(finger, end);
-      return [end];
-    }));
+    return this.slots.flatMap(slot => {
+      slot.gates.forEach(gate => gate.reset());
+      return [...slot.fingers.entries()].flatMap(([finger, event]) => {
+        if (!event.down) return [];
+        const end = terminate(event, false);
+        slot.fingers.set(finger, end);
+        return [end];
+      });
+    });
   }
 
   next(result, options = {}) {
+    const mode = options.mode ?? 'pinch';
+    const gestures = mode === this.mode ? [] : this.reset();
+    this.mode = mode;
     const matches = matchHands(detections(result), this.slots);
-    const gestures = [];
     const hands = [];
     this.slots.forEach((slot, slotIndex) => {
       const hand = matches[slotIndex];
@@ -145,15 +206,22 @@ export class TwoHandInput {
       slot.fingers = fingers;
       slot.palm = hand?.palm ?? null;
 
-      if (!hand || options.mode !== 'all') {
+      if (!hand) {
+        slot.pinch.reset();
+        slot.gates.forEach(gate => gate.reset());
+      } else if (mode === 'pinch') {
         const index = slot.pinch.next(hand?.landmarks, options);
         if (index.point) fingers.set('index', this.event(slot, 1, index));
       } else {
         FINGERTIPS.forEach(([name, index], i) => {
           const tip = hand.landmarks[index];
-          if (!validPoint(tip)) return;
+          const isPerformance = mode === 'performance';
+          const gate = slot.gates[i];
+          const pose = isPerformance && options.inking ? fingerPose(hand.landmarks, index, options.aspect ?? 4 / 3) : null;
+          gate.next(pose);
+          if (!validPoint(tip) || (isPerformance && options.inking && !pose)) return;
           const previous = oldFingers.get(name);
-          const down = Boolean(options.inking);
+          const down = isPerformance ? gate.down : Boolean(options.inking);
           const point = mapPoint(tip, options);
           const phase = down ? (previous?.down ? 'move' : 'start') : (previous?.down ? 'end' : 'hover');
           fingers.set(name, this.event(slot, i, {
@@ -174,6 +242,7 @@ export class TwoHandInput {
           landmarks: hand.landmarks,
           offset: slot.offset,
           active: FINGERTIPS.map(([name]) => Boolean(fingers.get(name)?.down)),
+          ready: slot.gates.map(gate => gate.ready),
           armed: slot.pinch.armed,
         });
       }
@@ -184,6 +253,7 @@ export class TwoHandInput {
   event(slot, fingerIndex, event) {
     return {
       ...event,
+      mode: this.mode,
       id: `camera-${slot.side}-${FINGERTIPS[fingerIndex][0]}`,
       colorIndex: slot.offset + fingerIndex,
     };
