@@ -8,7 +8,7 @@
   <meta property="og:title" content="m3dsacid — Gesture-to-sound studio">
   <meta property="og:description" content="An original browser instrument. Ten fingertips, a blank score, and a drum machine.">
   <meta property="og:type" content="website">
-  <meta name="theme-color" content="#101014">
+  <meta name="theme-color" content="#ffffff">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="robots" content="noindex, nofollow">
@@ -37,13 +37,13 @@
           <div class="signal-label"><span><i></i> GESTURE STUDY</span><span>FIG. 01</span></div>
           <svg class="signal-art" viewBox="0 0 320 120" fill="none">
             <defs>
-              <pattern id="plot-dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#49414d"/></pattern>
-              <linearGradient id="signal-line" x1="28" y1="88" x2="291" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#ff825d"/><stop offset=".52" stop-color="#fda37d"/><stop offset="1" stop-color="#ccadff"/></linearGradient>
+              <pattern id="plot-dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#d5d9df"/></pattern>
+              <linearGradient id="signal-line" x1="28" y1="88" x2="291" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#b92e2b"/><stop offset=".52" stop-color="#c34f49"/><stop offset="1" stop-color="#14243e"/></linearGradient>
             </defs>
             <rect x="10" y="8" width="300" height="100" rx="3" fill="url(#plot-dots)"/>
-            <path d="M12 61H306M60 15V104M160 15V104M260 15V104" stroke="#4a3e4b" stroke-dasharray="3 5"/>
+            <path d="M12 61H306M60 15V104M160 15V104M260 15V104" stroke="#d5d9df" stroke-dasharray="3 5"/>
             <path d="M20 81C41 81 59 24 86 38C109 50 101 84 125 84C153 84 166 18 207 20C230 21 246 37 246 58C246 81 228 96 205 93C183 90 169 71 174 51C179 32 197 22 219 30C242 38 246 72 272 72C284 72 295 64 302 48" stroke="url(#signal-line)" stroke-width="2.5" stroke-linecap="round"/>
-            <circle cx="20" cy="81" r="4" fill="#ff825d"/><circle cx="302" cy="48" r="4" fill="#ccadff"/><circle cx="207" cy="20" r="4" fill="#ffb397"/><circle cx="205" cy="93" r="4" fill="#ccadff"/>
+            <circle cx="20" cy="81" r="4" fill="#b92e2b"/><circle cx="302" cy="48" r="4" fill="#14243e"/><circle cx="207" cy="20" r="4" fill="#c34f49"/><circle cx="205" cy="93" r="4" fill="#14243e"/>
           </svg>
           <div class="signal-meta"><span>INPUT / MOTION</span><span>OUTPUT / TONE</span></div>
         </div>
@@ -112,9 +112,9 @@
               <span class="camera-live"><i aria-hidden="true"></i> LOCAL PREVIEW</span>
             </div>
             <label class="camera-mode">CAMERA MODE
-              <select id="camera-mode" aria-describedby="camera-mode-help"><option value="pinch">Pinch · precision</option><option value="all">All fingers · up to 10</option><option value="performance">Performance · drums and synth</option></select>
+              <select id="camera-mode" aria-describedby="camera-mode-help"><option value="all" selected>Two-hand drawing · up to 10</option><option value="pinch">Pinch drawing · precision</option><option value="performance">Live instrument · drums and synth</option></select>
             </label>
-            <p class="camera-mode-help" id="camera-mode-help">Pinch thumb and index on either hand to draw. Release the pinch to lift.</p>
+            <p class="camera-mode-help" id="camera-mode-help">Start the camera, then move both hands inside the frame to draw.</p>
             <button id="camera-ink" type="button" aria-describedby="camera-mode-help" aria-pressed="false" hidden>Start inking</button>
             <div id="camera-performance" class="camera-performance" hidden>
               <p class="performance-tip">Tuck and spread your thumb to play it. Move an extended melody finger up or down to change pitch.</p>

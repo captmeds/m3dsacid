@@ -6,8 +6,8 @@ const $ = id => document.getElementById(id);
 const OFF_MESSAGE = 'Camera off. Mouse, touch, and keyboard still work.';
 const MODE_HELP = {
   pinch: 'Pinch thumb and index on either hand to draw. Release the pinch to lift.',
-  all: 'Start inking to draw with all visible fingertips. Use Alt+I (Option+I on Mac) to start or lift.',
-  performance: 'Start performing, then curl and extend a finger to play its sound. Curl it again to release. Toggle with Alt+I (Option+I on Mac).',
+  all: 'Move both hands inside the frame to draw. Pause drawing or use Alt+I (Option+I on Mac) to lift all fingers.',
+  performance: 'Curl and extend a finger to play its sound. Curl it again to release. Toggle performance with Alt+I (Option+I on Mac).',
 };
 
 export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerformanceStop}) {
@@ -20,7 +20,9 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
     const item = document.createElement('li');
     const dot = document.createElement('span');
     const finger = document.createElement('span');
-    const sound = document.createElement('span');
+    const displayLabel = role.label.replace(/ melody$/, '');
+    const abbreviated = displayLabel !== role.label;
+    const sound = document.createElement(abbreviated ? 'abbr' : 'span');
     item.className = 'performance-role';
     item.dataset.role = role.id;
     item.style.setProperty('--finger-color', INK_COLORS[index]);
@@ -30,7 +32,8 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
     const name = FINGERTIPS[index % FINGERTIPS.length][0];
     finger.textContent = name[0].toUpperCase() + name.slice(1);
     sound.className = 'performance-sound';
-    sound.textContent = role.label;
+    sound.textContent = displayLabel;
+    if (abbreviated) sound.title = role.label;
     item.append(dot, finger, sound);
     $(index < FINGERTIPS.length ? 'performance-left' : 'performance-right').append(item);
     return item;
@@ -54,7 +57,7 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
     if (performanceMode) {
       inkButton.textContent = armingPerformance ? 'Cancel performance' : (activeMode ? 'Stop performing' : 'Start performing');
     } else {
-      inkButton.textContent = activeMode ? 'Stop inking' : 'Start inking';
+      inkButton.textContent = activeMode ? 'Pause drawing' : 'Resume drawing';
     }
   }
 
@@ -210,6 +213,10 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
       lastFrame = performance.now();
       waitingForFrames = false;
       reset();
+      if (mode.value === 'all') {
+        activeMode = 'all';
+        updateInkButton();
+      }
       status('Camera on · Hold your hands in the preview.');
       raf = requestAnimationFrame(frame);
     } catch (error) {
@@ -269,7 +276,8 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
   function frame(now) {
     if (!running) return;
     try {
-      if (video.readyState >= 2 && video.currentTime !== lastTime && now - lastFrame >= 50) {
+      const frameInterval = mode.value === 'performance' ? 30 : 50;
+      if (video.readyState >= 2 && video.currentTime !== lastTime && now - lastFrame >= frameInterval) {
         lastTime = video.currentTime;
         lastFrame = now;
         waitingForFrames = false;
@@ -296,7 +304,8 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
         else if (mode.value === 'performance') {
           status(activeMode ? 'Camera on · Performing. Curl and extend a finger to play.' : 'Camera on · Choose Start performing to play drums and synths.');
         } else if (mode.value === 'all') {
-          status(activeMode ? 'Camera on · Inking. Lift with Alt+I or Stop inking.' : 'Camera on · Press Alt+I or Start inking to draw with all visible fingertips.');
+          const tracked = hands.length === 2 ? 'Both hands tracked.' : 'One hand tracked. Bring your other hand into the frame.';
+          status(activeMode ? `Camera on · Drawing. ${tracked}` : `Camera on · Drawing paused. ${tracked}`);
         } else if (hands.some(hand => hand.active[1])) status('Camera on · Drawing. Open the pinch to lift.');
         else if (hands.some(hand => hand.armed)) status('Camera on · Pinch thumb and index together to draw.');
         else status('Camera on · Open thumb and index to arm the pinch.');
@@ -316,7 +325,23 @@ export function setupWebcam({onGesture, canDraw, onPerformanceStart, onPerforman
   stopButton.addEventListener('click', () => stop());
   inkButton.addEventListener('click', toggleInk);
   inkButton.setAttribute('aria-keyshortcuts', 'Alt+I');
-  for (const id of ['camera-mode', 'camera-mirror', 'camera-margin', 'camera-pinch']) $(id).addEventListener('change', reset);
+  mode.addEventListener('change', () => {
+    reset();
+    if (running && mode.value === 'all' && canDraw()) {
+      activeMode = 'all';
+      updateInkButton();
+    }
+  });
+  for (const id of ['camera-mirror', 'camera-margin', 'camera-pinch']) {
+    $(id).addEventListener('change', () => {
+      const wasDrawing = activeMode === 'all';
+      reset();
+      if (wasDrawing) {
+        activeMode = 'all';
+        updateInkButton();
+      }
+    });
+  }
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || event.code !== 'KeyI' || !event.altKey) return;
     if (event.ctrlKey || event.metaKey || event.target.closest?.('input, select, textarea, [contenteditable]')) return;

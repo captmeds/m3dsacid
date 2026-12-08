@@ -7,7 +7,7 @@ export async function createHandTracker(){
   const files=await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
   return HandLandmarker.createFromOptions(files,{
     baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},
-    runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.65,
-    minHandPresenceConfidence:.65,minTrackingConfidence:.65
+    runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.55,
+    minHandPresenceConfidence:.55,minTrackingConfidence:.55
   });
 }

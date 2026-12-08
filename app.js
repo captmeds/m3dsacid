@@ -138,7 +138,7 @@ function paint() {
       const degree = Math.floor(offset / 12) * intervals.length + intervals.indexOf(offset % 12);
       const y = height * (1 - degree / rows);
       const stroke = state.strokes[note.stroke];
-      const ink = stroke?.circle ? colors.circle : INK_COLORS[stroke?.colorIndex ?? note.lane] || colors.accent;
+      const ink = stroke?.circle ? colors.circle : INK_COLORS[stroke?.colorIndex] || colors.accent;
       ctx.fillStyle = step === state.step ? colors.head : ink;
       ctx.shadowColor = ink;
       ctx.shadowBlur = state.step === step ? 12 : 0;

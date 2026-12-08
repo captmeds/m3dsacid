@@ -25,14 +25,14 @@ The two voices are a resonant, 303-inspired acid bass and a harmonically synthes
 
 1. Choose **Start camera** in **Air drawing**, then allow video permission. No microphone is requested. Keep hands inside the dashed frame in even light, with fingertips visible and the two hands separated.
 2. **Pinch · precision:** Open thumb and index to arm either hand. Pinch them together, move your index finger, then open the pinch again to lift. This mode is the easiest way to trace a clean O in the air.
-3. **All fingers:** Select this mode and frame both hands. Choose **Start inking** (or press **Alt+I**, **Option+I** on Mac) to give every visible fingertip a separate track. Choose **Stop inking** or repeat the shortcut to lift all fingers. Hollow dots show hovering fingertips; filled dots are drawing.
+3. **Two-hand drawing:** This is the default camera mode. Starting the camera starts drawing with every visible fingertip. Keep both palms and all fingertips inside the preview. Choose **Pause drawing** (or press **Alt+I**, **Option+I** on Mac) to lift all fingers. Hollow dots show hovering fingertips; filled dots are drawing.
 4. Use **Tracking settings** to mirror the image, adjust the working margin, or change pinch sensitivity. **Stop** under Air drawing completely releases the camera. Mouse, touch, pen, and keyboard remain available if the model or camera cannot load.
 
 Direct drawing takes priority over camera drawing. Camera tracking uses CPU inference at up to 20 frames per second; lower-powered devices and occluded fingertips can affect tracking. If a hand disappears or the stream stalls, affected notes release rather than sustaining. Switching tabs stops both the camera and transport. Camera start is always explicit.
 
 ### Play with both hands
 
-In **Air drawing**, select **Performance**, start the camera, then choose **Start performing**. Face your palms toward the camera. Curl one finger and straighten it to play. Curl it again to release it or prepare the next drum hit. Tuck and spread your thumb to play its sound. Move a held finger up or down to change pitched notes. Colors in the preview match the finger guide.
+In **Air drawing**, select **Live instrument**, start the camera, then choose **Start performing**. Face your palms toward the camera. Curl one finger and straighten it to play. Curl it again to release it or prepare the next drum hit. Tuck and spread your thumb to play its sound. Move a held finger up or down to change pitched notes. Colors in the preview match the finger guide.
 
 | Hand | Thumb | Index | Middle | Ring | Pinky |
 | --- | --- | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ Use **Play loop** for backing while you perform. Your live playing leaves the sc
 
 ### Keyboard
 
-Tab through controls. On the score, arrow keys move the cursor, Enter places a note, and Backspace undoes. Space toggles playback when not operating a control. Enter or Space toggles a focused drum step. Alt+I toggles all-finger inking when the camera is active in All fingers mode and focus is outside an editable control.
+Tab through controls. On the score, arrow keys move the cursor, Enter places a note, and Backspace undoes. Space toggles playback when not operating a control. Enter or Space toggles a focused drum step. Alt+I toggles all-finger inking when the camera is active in Two-hand drawing mode and focus is outside an editable control.
 
 ## Camera privacy
 

@@ -65,7 +65,14 @@ try:
   page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='networkidle')
   assert page.evaluate('mediaCalls')==0
   assert page.locator('#camera-start').is_visible()
+  assert page.locator('#camera-mode').input_value()=='all'
   page.locator('#clear').click();page.locator('#camera-start').click()
+  page.evaluate('setHands([{side:"Left",x:.21,y:.36},{side:"Right",x:.61,y:.44}])')
+  page.wait_for_function('m3dsacid.getState().activeCameraFingers===10')
+  assert 'Both hands tracked' in page.locator('#camera-status').inner_text()
+  page.locator('#camera-mode').select_option('pinch')
+  page.evaluate('window.handFrame=null')
+  page.locator('#clear').click()
   page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Camera on")')
   assert page.evaluate('mediaCalls')==1
   assert page.evaluate('m3dsacid.getState().strokes')==0
@@ -104,13 +111,11 @@ try:
   page.evaluate('setHands([{side:"Left",x:.60,y:.45,pinch:false}])')
   page.wait_for_function('m3dsacid.getState().circles.length===1')
   assert sum(map(len,page.evaluate('m3dsacid.getState().circleSteps')))==1
-  page.locator('#camera-mode').select_option('all')
   page.locator('#clear').click()
+  page.locator('#camera-mode').select_option('all')
   page.evaluate('setHands([{side:"Left",x:.21,y:.36},{side:"Right",x:.61,y:.44}])')
-  page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Start inking")')
-  assert page.evaluate('m3dsacid.getState().strokes')==0
+  page.wait_for_function('document.querySelector("#camera-status").textContent.includes("Both hands tracked")')
   page.locator('#sound').click()
-  page.locator('#camera-ink').focus();page.keyboard.press('Alt+i')
   page.wait_for_function('m3dsacid.getState().activeCameraFingers===10 && m3dsacid.getState().activeLiveVoices===10')
   for i in range(6):
    page.evaluate('i=>setHands([{side:"Right",x:.61+i*.013,y:.44},{side:"Left",x:.21+i*.013,y:.36}])',i)
@@ -118,7 +123,7 @@ try:
   assert page.evaluate('m3dsacid.getState().strokes')==10
   page.evaluate('setHands([{side:"Right",x:.66,y:.35}])')
   page.wait_for_function('m3dsacid.getState().activeCameraFingers===5 && m3dsacid.getState().activeLiveVoices===5')
-  page.keyboard.press('Alt+i')
+  page.locator('#camera-ink').focus();page.keyboard.press('Alt+i')
   page.wait_for_function('m3dsacid.getState().activeCameraFingers===0 && m3dsacid.getState().activeLiveVoices===0')
   page.locator('#camera-stop').click()
   assert page.evaluate('modelsCreated===modelsClosed && simStream.getTracks().every(t=>t.readyState==="ended")')
