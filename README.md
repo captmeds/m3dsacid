@@ -67,4 +67,16 @@ npm run test:model
 
 Browser test screenshots and JSON go to `artifacts/current/` by default, or to `M3DSACID_ARTIFACTS`. Hardware accuracy, physical touchscreens, cross-browser behavior and subjective listening are not established by these tests.
 
-No public hosting or redistribution is included. The canonical address is local and the project remains private.
+## Licensing
+
+The original m3dsacid project is owned by M3DS AI. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Keep the [attribution notice](NOTICE) with every redistributed copy or modification. Third-party components keep their own licenses.
+
+A separate commercial license is available for a one-time fee of **USD $19.95**. [Contact M3DS AI](https://m3dsai.com/contact/) for terms. The public studio is available at [acid.m3dsai.com](https://acid.m3dsai.com/).
+
+## Hosted Google registration
+
+The studio can require a Google account on the hosted service. The first successful sign-in registers the session against the Google account ID. The service does not store Google access tokens or request an email address.
+
+Create a Google OAuth Web application with the redirect URI `https://acid.m3dsai.com/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a randomly generated `SESSION_SECRET` of at least 32 characters as Cloudflare Worker secrets. The hosted studio enables the sign-in screen when all three are configured. Keep local development and secrets outside the public build.
+
+Build with `sh deploy/build.sh`, then deploy with `wrangler deploy --config deploy/wrangler.jsonc`.

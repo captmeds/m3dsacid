@@ -249,3 +249,14 @@ button.try-gesture:hover:not(:disabled) { background: #f2f6fc; color: #14243e; b
 @media (prefers-reduced-motion: no-preference) {
   button { transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
 }
+
+.studio-menu { position: relative; grid-column: 3; justify-self: end; }
+.site-header .local { display: none; }
+.studio-menu summary { cursor: pointer; padding: 6px 10px; font-weight: 700; }
+.studio-menu nav { position: absolute; z-index: 5; inset: 100% 0 auto auto; display: grid; min-width: 185px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.studio-menu a { padding: 9px 12px; white-space: nowrap; }
+.studio-menu a:hover { background: var(--surface-top); }
+#licensing { padding-top: 14px; }
+#licensing h2 { margin-bottom: 8px; }
+
+@media (max-width: 560px) { .studio-menu { grid-column: 2; } }

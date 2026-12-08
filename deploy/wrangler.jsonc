@@ -1,0 +1,12 @@
+{
+  "name": "m3dsacid",
+  "main": "./auth.js",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": false,
+  "routes": [{ "pattern": "acid.m3dsai.com", "custom_domain": true }],
+  "assets": {
+    "directory": "../dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/auth/*"]
+  }
+}

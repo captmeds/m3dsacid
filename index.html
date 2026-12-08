@@ -24,7 +24,15 @@
       <a class="brand" href="./" aria-label="m3dsacid home"><img src="./mark.svg" width="32" height="32" alt=""><span>m3ds<span>acid</span></span></a>
       <span class="header-edition">SOUND EXPERIMENTS <span>/</span> 001</span>
       <span class="local"><i aria-hidden="true"></i> LOCAL STUDIO</span>
-    </header>
+      <details class="studio-menu">
+      <summary>Menu</summary>
+      <nav aria-label="Studio menu">
+        <a href="./">Music Acid</a>
+        <a href="#licensing">Ownership and licensing</a>
+        <a href="https://m3dsai.com/contact/">Contact us</a>
+      </nav>
+    </details>
+  </header>
     <main id="instrument" tabindex="-1">
       <section class="intro" aria-labelledby="hero-title">
         <div class="intro-copy">
@@ -148,6 +156,13 @@
         <p><strong>Camera:</strong> Off until you opt in. The browser downloads a pinned hand model and runtime when you start it; your video frames are processed on this device and never uploaded. No microphone or account is needed.</p>
       </details>
     </main>
+    <section class="panel help" id="licensing" aria-labelledby="licensing-title">
+      <h2 id="licensing-title">Ownership and licensing</h2>
+      <p>M3DS AI owns the original m3dsacid project and its source code. Third-party components, including the Hanken font and optional MediaPipe hand tracker, carry their own licenses.</p>
+      <p>The source is available under the <a href="./LICENSE">PolyForm Noncommercial License 1.0.0</a>. You can use, modify, and share it for permitted noncommercial purposes. Include the <a href="./NOTICE">M3DS AI attribution notice</a> when you redistribute it or an enhanced version.</p>
+      <p>Commercial use requires a separate license from M3DS AI. The one-time fee is <strong>USD $19.95</strong>. <a href="https://m3dsai.com/contact/">Contact us for a commercial license</a>.</p>
+      <p><a href="https://github.com/captmeds/m3dsacid">View the source on GitHub</a></p>
+    </section>
     <footer class="site-footer"><span>M3DS AI / SOUND EXPERIMENTS</span><span>SYNTHESIZED HERE. PLAYED BY YOU.</span></footer>
   </div>
   <script type="module" src="./app.js"></script>
