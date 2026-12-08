@@ -52,9 +52,23 @@ async function start(env) {
   const google = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   google.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: callback, response_type: 'code',
-    scope: 'openid', state, code_challenge: challenge, code_challenge_method: 'S256',
+    scope: 'openid email', state, code_challenge: challenge, code_challenge_method: 'S256',
   });
   return redirect(google.href, [cookie(flowName, `${state}.${verifier}`, 600)]);
+}
+
+async function captureSignup(email, env) {
+  const endpoint = `https://wa.m3dsai.com/platform/api/businesses/${encodeURIComponent(env.CRM_BUSINESS_ID)}/contacts`;
+  const result = await fetch(endpoint, {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${env.CRM_API_KEY}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({channel: 'email', address: email, email, source: 'm3dsacid', acquisitionSource: 'Website', tags: ['m3dsacid']}),
+    signal: AbortSignal.timeout(10000),
+  });
+  // CRM enforces uniqueness by workspace, channel, and address. A returning
+  // user or a contact from the other studio already has a CRM record.
+  if (result.status === 409 && (await result.json().catch(() => null))?.error?.code === 'conflict') return;
+  if (!result.ok || !(await result.json())?.data?.id) throw new Error('CRM registration failed');
 }
 
 async function finish(request, url, env) {
@@ -79,16 +93,20 @@ async function finish(request, url, env) {
     headers: {Authorization: `Bearer ${access_token}`},
   });
   if (!profileResponse.ok) return authError('Unable to verify your Google account.');
-  const {sub} = await profileResponse.json();
+  const {sub, email, email_verified: verifiedEmail} = await profileResponse.json();
   if (typeof sub !== 'string' || !/^[A-Za-z0-9_-]{1,255}$/.test(sub)) return authError('Unable to verify your Google account.');
 
+  if (verifiedEmail !== true || typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return authError('A verified Google email address is required.');
+  }
+  await captureSignup(email.trim().toLowerCase(), env);
   return redirect('/', [cookie(flowName, '', 0), cookie(sessionName, await signedSession(sub, env.SESSION_SECRET), sessionSeconds)]);
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const configured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET?.length >= 32);
+    const configured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET?.length >= 32 && env.CRM_API_KEY && env.CRM_BUSINESS_ID);
     try {
       if (url.pathname.startsWith('/auth/')) {
         if (!configured) return authError('Google registration is not yet configured.', 503);
@@ -113,7 +131,7 @@ export default {
           }}).transform(page);
         }
         return rewriter.on('#instrument', {element(el) {
-          el.setInnerContent('<section class="panel help registration"><h1>Register to use Music Acid</h1><p>Sign in with Google to use the hosted studio. We use your Google account ID to sign you in. Your camera stays off until you start it inside the studio.</p><p><a href="/auth/google">Continue with Google</a></p></section>', {html: true});
+          el.setInnerContent('<section class="panel help registration"><h1>Register to use Music Acid</h1><p>Sign in with Google to use the hosted studio. We use your Google account ID to sign you in and add your verified email to the M3DS AI CRM to record your registration. This does not subscribe you to marketing. <a href="https://m3dsai.com/privacy-policy/">Privacy policy</a> Your camera stays off until you start it inside the studio.</p><p><a href="/auth/google">Continue with Google</a></p></section>', {html: true});
         }}).on('script[src]', {element(el) { el.remove(); }}).transform(page);
       }
       return env.ASSETS.fetch(request);

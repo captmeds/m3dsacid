@@ -75,8 +75,8 @@ A separate commercial license is available for a one-time fee of **USD $19.95**.
 
 ## Hosted Google registration
 
-The studio can require a Google account on the hosted service. The first successful sign-in registers the session against the Google account ID. The service does not store Google access tokens or request an email address.
+The studio can require a Google account on the hosted service. The first successful sign-in registers the session against the Google account ID. Music Acid sends the verified Google email address to the M3DS AI CRM to record the registration. It does not store Google access tokens or subscribe people to marketing.
 
-Create a Google OAuth Web application with the redirect URI `https://acid.m3dsai.com/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a randomly generated `SESSION_SECRET` of at least 32 characters as Cloudflare Worker secrets. The hosted studio enables the sign-in screen when all three are configured. Keep local development and secrets outside the public build.
+Create a Google OAuth Web application with the redirect URI `https://acid.m3dsai.com/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a randomly generated `SESSION_SECRET` of at least 32 characters as Cloudflare Worker secrets. The hosted studio enables the sign-in screen when those three secrets, a scoped CRM contacts-write key (`CRM_API_KEY`), and the target CRM workspace ID (`CRM_BUSINESS_ID`) are configured. Keep local development and secrets outside the public build.
 
 Build with `sh deploy/build.sh`, then deploy with `wrangler deploy --config deploy/wrangler.jsonc`.
