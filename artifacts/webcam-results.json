@@ -1,0 +1,20 @@
+{
+  "type": "SIMULATION \u2014 not a physical camera test",
+  "noAutoStart": true,
+  "pinchStrokesAndRests": true,
+  "stopReleasesResources": true,
+  "permissionDenial": true,
+  "modelFailure": true,
+  "cancelDuringLoad": true,
+  "cancelDuringPermission": true,
+  "hiddenTabStop": true,
+  "pagehideStop": true,
+  "trackEnded": true,
+  "inferenceFailure": true,
+  "manualFallback": true,
+  "responsive": [
+    390,
+    320
+  ],
+  "errors": []
+}

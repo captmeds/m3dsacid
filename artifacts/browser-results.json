@@ -2,7 +2,7 @@
   "drawing": "two pointer strokes; central rest preserved",
   "transport": {
     "audioContext": "running",
-    "step": 2,
+    "step": 1,
     "restart": "passed"
   },
   "offlineAudio": {
@@ -12,8 +12,8 @@
       "finite": true
     },
     "piano": {
-      "rms": 0.010923822023526169,
-      "peak": 0.0626291036605835,
+      "rms": 0.010923822007574054,
+      "peak": 0.06262911111116409,
       "finite": true
     },
     "kick": {
