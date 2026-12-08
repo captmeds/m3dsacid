@@ -10,7 +10,7 @@ artifacts=pathlib.Path(os.environ.get('M3DSACID_ARTIFACTS', ROOT/'artifacts'/'cu
 results={};errors=[]
 try:
   with sync_playwright() as p:
-    browser=p.chromium.launch(channel='chrome',headless=True,args=['--autoplay-policy=user-gesture-required'])
+    browser=p.chromium.launch(channel=os.environ.get('M3DSACID_BROWSER_CHANNEL', 'chrome'),headless=True,args=['--autoplay-policy=user-gesture-required'])
     page=browser.new_page(viewport={'width':1440,'height':1100},device_scale_factor=1)
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='networkidle')

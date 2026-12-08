@@ -117,7 +117,11 @@ export default {
         }
         return authError('Not found.', 404);
       }
-      if (configured && (url.pathname === '/' || url.pathname === '/index.html')) {
+      const isStudio = url.pathname === '/' || url.pathname === '/index.html';
+      if (!configured && env.AUTH_REQUIRED === '1' && isStudio) {
+        return authError('Studio sign-in is temporarily unavailable. Please try again.', 503);
+      }
+      if (configured && isStudio) {
         const authenticated = await validSession(request, env.SESSION_SECRET);
         const original = await env.ASSETS.fetch(new Request(new URL('/', url), request));
         const headers = new Headers(original.headers);

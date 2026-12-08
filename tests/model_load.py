@@ -9,7 +9,7 @@ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,d
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:
  with sync_playwright() as p:
-  browser=p.chromium.launch(channel='chrome',headless=True)
+  browser=p.chromium.launch(channel=os.environ.get('M3DSACID_BROWSER_CHANNEL', 'chrome'),headless=True)
   page=browser.new_page();page.set_default_timeout(90000)
   downloads=[]
   page.on('response',lambda r:downloads.append({'url':r.url,'status':r.status}) if r.url.startswith(('https://cdn.jsdelivr.net/','https://storage.googleapis.com/')) else None)

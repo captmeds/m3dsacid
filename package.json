@@ -3,12 +3,27 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Local polyphonic draw-to-sound studio with optional ten-fingertip webcam drawing",
+  "description": "M3DS AI browser music studio with two-hand drawing and live performance",
   "scripts": {
     "start": "python3 -m http.server 8080 --bind 127.0.0.1",
     "test": "node --test tests/*.test.js",
     "test:browser": "python3 tests/browser.py",
     "test:webcam": "python3 tests/webcam.py",
-    "test:model": "python3 tests/model_load.py"
+    "test:model": "python3 tests/model_load.py",
+    "build": "sh deploy/build.sh",
+    "check": "npm run build && node --check deploy/auth.js"
+  },
+  "homepage": "https://acid.m3dsai.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/captmeds/m3dsacid.git"
+  },
+  "bugs": {
+    "url": "https://github.com/captmeds/m3dsacid/issues"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": {
+    "name": "M3DS AI",
+    "url": "https://www.m3dsai.com/"
   }
 }

@@ -58,7 +58,7 @@ window.setPerformanceHands=hands=>{
 };'''
 try:
  with sync_playwright() as p:
-  browser=p.chromium.launch(channel='chrome',headless=True)
+  browser=p.chromium.launch(channel=os.environ.get('M3DSACID_BROWSER_CHANNEL', 'chrome'),headless=True)
   page=browser.new_page(viewport={'width':1440,'height':1200});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.add_init_script(MEDIA)
   page.route('**/hand-tracker.js',lambda route:route.fulfill(body=MOCK,content_type='application/javascript'))

@@ -8,3 +8,8 @@ artifacts/current/
 
 dist/
 .wrangler/
+.dev.vars
+.dev.vars.*
+.venv/
+.m3dsacid-build-*/
+client_secret*.json

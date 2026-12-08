@@ -1,6 +1,6 @@
 # m3dsacid — Gesture-to-sound studio
 
-Draw a melody, close an **O** to create an arpeggio, and loop your score over a beat. The browser synthesizes all sound. Static HTML, CSS and JavaScript modules; no accounts, samples, uploads, analytics, or external assets on page load.
+Draw a melody, close an **O** to create an arpeggio, and loop your score over a beat. The browser synthesizes all sound. The local studio uses static HTML, CSS and JavaScript and can be played without an account. The hosted studio uses Google sign-in.
 
 ## Start the studio
 
@@ -49,12 +49,16 @@ Tab through controls. On the score, arrow keys move the cursor, Enter places a n
 
 No frames are uploaded, captured to disk, or used for cloud inference. Starting the camera downloads pinned [MediaPipe Tasks Vision 0.10.21 and its WASM runtime](https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/) from jsDelivr and [Hand Landmarker float16 v1](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) from Google. These downloads require an internet connection unless cached and reveal ordinary connection metadata to the asset hosts. The video frames and gesture processing stay in the browser. Reloading resets the sketch and drum edits.
 
+## Contribute
+
+See [Contributing](CONTRIBUTING.md) for development and pull requests, and [Security](SECURITY.md) to report a vulnerability.
+
 ## Tests
 
 ```sh
 npm test
 # Browser tests use installed Google Chrome and Python Playwright:
-python3 -m pip install playwright
+python3 -m pip install -r requirements-dev.txt
 npm run test:browser
 npm run test:webcam
 npm run test:model
@@ -69,7 +73,7 @@ Browser test screenshots and JSON go to `artifacts/current/` by default, or to `
 
 ## Licensing
 
-The original m3dsacid project is owned by M3DS AI. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Keep the [attribution notice](NOTICE) with every redistributed copy or modification. Third-party components keep their own licenses.
+The original m3dsacid project and source code are owned by **[M3DS AI (www.m3dsai.com)](https://www.m3dsai.com/)**. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Keep the [attribution notice](NOTICE) with every redistributed copy or modification. Third-party components keep their own licenses.
 
 A separate commercial license is available for a one-time fee of **USD $19.95**. [Contact M3DS AI](https://m3dsai.com/contact/) for terms. The public studio is available at [acid.m3dsai.com](https://acid.m3dsai.com/).
 
@@ -77,6 +81,6 @@ A separate commercial license is available for a one-time fee of **USD $19.95**.
 
 The studio can require a Google account on the hosted service. The first successful sign-in registers the session against the Google account ID. Music Acid sends the verified Google email address to the M3DS AI CRM to record the registration. It does not store Google access tokens or subscribe people to marketing.
 
-Create a Google OAuth Web application with the redirect URI `https://acid.m3dsai.com/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a randomly generated `SESSION_SECRET` of at least 32 characters as Cloudflare Worker secrets. The hosted studio enables the sign-in screen when those three secrets, a scoped CRM contacts-write key (`CRM_API_KEY`), and the target CRM workspace ID (`CRM_BUSINESS_ID`) are configured. Keep local development and secrets outside the public build.
+Create a Google OAuth Web application with the redirect URI `https://acid.m3dsai.com/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a randomly generated `SESSION_SECRET` of at least 32 characters as Cloudflare Worker secrets. The hosted studio enables the sign-in screen when those three secrets, a scoped CRM contacts-write key (`CRM_API_KEY`), and the target CRM workspace ID (`CRM_BUSINESS_ID`) are configured. The hosted Worker requires authentication and returns a service error if required configuration is missing. Local development does not require any secrets.
 
-Build with `sh deploy/build.sh`, then deploy with `wrangler deploy --config deploy/wrangler.jsonc`.
+Build with `npm run build`, then deploy with `wrangler deploy --config deploy/wrangler.jsonc`.
