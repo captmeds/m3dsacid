@@ -1,3 +1,5 @@
+import { registration, registrationStyle } from './registration.js';
+
 const callback = 'https://acid.m3dsai.com/auth/google/callback';
 const sessionName = '__Host-acid_session';
 const flowName = '__Host-acid_google';
@@ -134,9 +136,12 @@ export default {
             el.append('<form action="/auth/logout" method="post"><button>Sign out</button></form>', {html: true});
           }}).transform(page);
         }
-        return rewriter.on('#instrument', {element(el) {
-          el.setInnerContent('<section class="panel help registration"><h1>Register to use Music Acid</h1><p>Sign in with Google to use the hosted studio. We use your Google account ID to sign you in and add your verified email to the M3DS AI CRM to record your registration. This does not subscribe you to marketing. <a href="https://m3dsai.com/privacy-policy/">Privacy policy</a> Your camera stays off until you start it inside the studio.</p><p><a href="/auth/google">Continue with Google</a></p></section>', {html: true});
-        }}).on('script[src]', {element(el) { el.remove(); }}).transform(page);
+        return rewriter
+          .on('head', {element(el) { el.append(registrationStyle, {html: true}); }})
+          .on('.studio-menu nav a[href="./"]', {element(el) { el.remove(); }})
+          .on('#instrument', {element(el) { el.setInnerContent(registration, {html: true}); }})
+          .on('script[src]', {element(el) { el.remove(); }})
+          .transform(page);
       }
       return env.ASSETS.fetch(request);
     } catch {

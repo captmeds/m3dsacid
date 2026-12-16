@@ -84,3 +84,9 @@ The studio can require a Google account on the hosted service. The first success
 Create a Google OAuth Web application with the redirect URI `https://acid.m3dsai.com/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a randomly generated `SESSION_SECRET` of at least 32 characters as Cloudflare Worker secrets. The hosted studio enables the sign-in screen when those three secrets, a scoped CRM contacts-write key (`CRM_API_KEY`), and the target CRM workspace ID (`CRM_BUSINESS_ID`) are configured. The hosted Worker requires authentication and returns a service error if required configuration is missing. Local development does not require any secrets.
 
 Build with `npm run build`, then deploy with `wrangler deploy --config deploy/wrangler.jsonc`.
+
+### Hosted sign-in animation
+
+The signed-out Worker inserts the registration section and scoped style from `deploy/registration.js` without loading the studio scripts. Its vinyl record and mirrored equalizer use CSS only. The bars are decorative and do not sample audio. The checkbox in the lower corner pauses both animations, including when activated with Space. A reduced-motion preference shows the static record and hides the control.
+
+Use `npm run check` and `npm test` before a release. To check the sign-in page locally, run Wrangler with `dev --local --config deploy/wrangler.jsonc` and test-only values for the five required settings listed above. Open the root with no session. Check that the record and bars still move after several seconds, pause and resume together, and remain still with reduced motion. Check the Google link target without completing registration. The normal local static server opens the instrument instead.
